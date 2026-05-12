@@ -1180,13 +1180,35 @@ export default function StadiumPage() {
     const d2 = new Map<number, EditableBlock>();
     if (hspDsp2) {
       for (const hb of hspDsp2) {
-        // Skip input/output routing connectors
         if (hb.model.startsWith("P35_Input") || hb.type === "input" || hb.type === "output") continue;
-        // HSP path B blocks are already at slots 14–27 — use raw slot, no offset needed
         const isRouting = hb.type === "split" || hb.type === "join" || hb.type === "merge";
         d2.set(hb.slot, {
           slot: hb.slot, dsp: 2, path: hb.path as 0 | 1,
           model: hb.model, name: hb.name, type: hb.type,
+          bypassed: false, fixed: isRouting,
+        });
+      }
+    } else {
+      // No HSP data — fall back to sfg_ DSP2 blocks (presetSignalChainB).
+      // Catalog IDs were resolved at slot+1000 offset in the slotPayload.
+      for (const { slotIdx, block } of presetSignalChainB) {
+        const b = block as Record<string, unknown>;
+        const mdls = b["mdls"] as Array<Record<string, unknown>> | undefined;
+        const numId = Array.isArray(mdls) && mdls.length > 0 ? (mdls[0]["id__"] as number) : null;
+        if (!numId || numId === 0) continue;
+        const catalogId = modelCatalogIds[slotIdx + 1000] ?? modelCatalogIds[numId];
+        const name = modelNames[slotIdx + 1000] ?? modelNames[numId] ?? catalogId ?? `ID:${numId}`;
+        if (!catalogId || catalogId.toLowerCase().endsWith("none")) continue;
+        const typeStr = catalogId.toLowerCase().includes("input")  ? "input"
+          : catalogId.toLowerCase().includes("output") ? "output"
+          : catalogId.toLowerCase().includes("split")  ? "split"
+          : catalogId.toLowerCase().includes("join")   ? "join"
+          : "";
+        if (typeStr === "input" || typeStr === "output") continue;
+        const isRouting = typeStr === "split" || typeStr === "join";
+        d2.set(slotIdx, {
+          slot: slotIdx, dsp: 2, path: slotIdx >= 14 ? 1 : 0,
+          model: catalogId, name, type: typeStr || "fx",
           bypassed: false, fixed: isRouting,
         });
       }
