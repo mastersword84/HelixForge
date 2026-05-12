@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import * as zmq from "zeromq";
-import { decode } from "@msgpack/msgpack";
+import { decode, encode } from "@msgpack/msgpack";
 import { encodeIntKeys } from "@/lib/stadium/msgpack-int-keys";
 import numericIdMapRaw from "@/lib/helix-numeric-id-map.json";
 
@@ -321,6 +321,33 @@ export async function GET(req: NextRequest) {
   });
 }
 
+// /CreateContent ,iiiib  — creates a new user preset content entry on the device.
+// parent=-2 and pos=-1 observed in HX Edit captures (append to current user setlist).
+function encodeCreateContent(reqId: number, name: string): Buffer {
+  const addrBuf = encodeStr("/CreateContent");
+  const tagBuf  = encodeStr(",iiiib");
+  const reqBuf  = Buffer.alloc(4); reqBuf.writeInt32BE(reqId);
+  const p2Buf   = Buffer.alloc(4); p2Buf.writeInt32BE(-2);   // parentCid = -2
+  const p3Buf   = Buffer.alloc(4); p3Buf.writeInt32BE(-1);   // pos = -1 (append)
+  const p4Buf   = Buffer.alloc(4); p4Buf.writeInt32BE(2);    // type = 2 (preset)
+  const blobData = Buffer.from(encode({ name }));
+  const lenBuf   = Buffer.alloc(4); lenBuf.writeUInt32BE(blobData.length);
+  const blobPad  = Buffer.alloc(padTo4(blobData.length)); blobData.copy(blobPad);
+  return Buffer.concat([addrBuf, tagBuf, reqBuf, p2Buf, p3Buf, p4Buf, lenBuf, blobPad]);
+}
+
+// /SavePresetWithCID ,iiii — saves the current edit buffer to the given content CID.
+// args 1 and 6 are constants observed in HX Edit captures.
+function encodeSavePresetWithCID(reqId: number, cid: number): Buffer {
+  const addrBuf = encodeStr("/SavePresetWithCID");
+  const tagBuf  = encodeStr(",iiii");
+  const reqBuf  = Buffer.alloc(4); reqBuf.writeInt32BE(reqId);
+  const cidBuf  = Buffer.alloc(4); cidBuf.writeInt32BE(cid);
+  const p3Buf   = Buffer.alloc(4); p3Buf.writeInt32BE(1);
+  const p4Buf   = Buffer.alloc(4); p4Buf.writeInt32BE(6);
+  return Buffer.concat([addrBuf, tagBuf, reqBuf, cidBuf, p3Buf, p4Buf]);
+}
+
 // Patch changed model IDs directly into the raw decoded msgpack object.
 // Works on the raw object (numeric string keys, Uint8Array values intact) to avoid
 // normalizeKeys nulling out binary fields. Mutates in place.
@@ -356,13 +383,15 @@ function patchModelIds(raw: unknown, changes: BlockChange[]): void {
 //         changes?: Array<{slotIdx, dsp, newCatalogId}> (patch specific blocks) }
 
 export async function POST(req: NextRequest) {
-  let ip: string, rawBlob: string | undefined, data: unknown | undefined, changes: BlockChange[] | undefined;
+  let ip: string, rawBlob: string | undefined, data: unknown | undefined, changes: BlockChange[] | undefined, action: string | undefined, name: string | undefined;
   try {
-    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown; changes?: BlockChange[] };
-    ip      = body.ip    ?? "192.168.0.117";
+    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown; changes?: BlockChange[]; action?: string; name?: string };
+    ip      = body.ip     ?? "192.168.0.117";
     rawBlob = body.rawBlob;
     data    = body.data;
     changes = body.changes;
+    action  = body.action;
+    name    = body.name;
   } catch {
     return Response.json({ ok: false, error: "bad JSON" }, { status: 400 });
   }
@@ -413,8 +442,57 @@ export async function POST(req: NextRequest) {
     }
     patchModelIds(rawDecoded, changes);
     blob = Buffer.concat([prefix, Buffer.from(encodeIntKeys(rawDecoded))]);
+  } else if (action === "saveAsNew") {
+    // If there are pending edits, push them to the edit buffer first.
+    if (changes && changes.length > 0) {
+      const readOsc = encodeOSCi("/EditBufferStateGet", 1);
+      let prefix = Buffer.alloc(8);
+      let rawDecoded: unknown;
+      try {
+        const replyBuf = await queryOnce(ip, readOsc);
+        if (!replyBuf) throw new Error("no reply from device");
+        const osc = decodeOSC(replyBuf);
+        const bArg = osc?.args[2] as { _b64?: string } | undefined;
+        if (!bArg?._b64) throw new Error("empty blob in reply");
+        const bytes = Buffer.from(bArg._b64, "base64");
+        for (const off of [0, 4, 8, 12, 16]) {
+          try { rawDecoded = decode(bytes.slice(off)); prefix = bytes.slice(0, off); break; } catch { /* next */ }
+        }
+        if (rawDecoded === undefined) throw new Error("could not decode msgpack");
+      } catch (err) {
+        return Response.json({ ok: false, error: `read failed: ${String(err)}` }, { status: 500 });
+      }
+      patchModelIds(rawDecoded, changes);
+      const patched = Buffer.concat([prefix, Buffer.from(encodeIntKeys(rawDecoded))]);
+      const setOsc = encodeEditBufferSet(1, patched);
+      try { await queryOnce(ip, setOsc); } catch { /* best-effort */ }
+    }
+
+    // CreateContent → get new CID from status reply.
+    let newCid: number;
+    try {
+      const createOsc = encodeCreateContent(2, name ?? "My Preset");
+      const replyBuf = await queryOnce(ip, createOsc);
+      if (!replyBuf) throw new Error("no reply from CreateContent");
+      const status = decodeOSC(replyBuf);
+      if (!status) throw new Error("could not decode CreateContent reply");
+      newCid = status.args[1] as number;
+      if (!Number.isInteger(newCid) || newCid <= 0) throw new Error(`unexpected CID: ${newCid}`);
+    } catch (err) {
+      return Response.json({ ok: false, error: `CreateContent failed: ${String(err)}` }, { status: 500 });
+    }
+
+    // SavePresetWithCID → persist edit buffer to the new slot.
+    try {
+      const saveOsc = encodeSavePresetWithCID(3, newCid);
+      await sendOnce(ip, saveOsc);
+    } catch (err) {
+      return Response.json({ ok: false, error: `SavePresetWithCID failed: ${String(err)}` }, { status: 500 });
+    }
+
+    return Response.json({ ok: true, newCid, name: name ?? "My Preset" });
   } else {
-    return Response.json({ ok: false, error: "provide rawBlob, data, or changes" }, { status: 400 });
+    return Response.json({ ok: false, error: "provide rawBlob, data, changes, or action=saveAsNew" }, { status: 400 });
   }
 
   const osc = encodeEditBufferSet(1, blob);

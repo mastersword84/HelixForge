@@ -969,6 +969,10 @@ export default function StadiumPage() {
   const [pushStatus, setPushStatus] = useState("");
   const [pushingChain, setPushingChain] = useState(false);
   const [chainPushStatus, setChainPushStatus] = useState("");
+  const [showSaveAs, setShowSaveAs] = useState(false);
+  const [saveAsName, setSaveAsName] = useState("");
+  const [savingAsNew, setSavingAsNew] = useState(false);
+  const [saveAsStatus, setSaveAsStatus] = useState("");
   // command center
   // pending forge import (from /forge "Send to Stadium")
   const [pendingImport, setPendingImport] = useState<{
@@ -1274,6 +1278,42 @@ export default function StadiumPage() {
     } finally {
       setPushingChain(false);
       setTimeout(() => setChainPushStatus(""), 4000);
+    }
+  }, [dsp1EditMap, origDsp1Map, ip]);
+
+  const saveAsNewPreset = useCallback(async (name: string) => {
+    if (!name.trim()) return;
+    setSavingAsNew(true);
+    setSaveAsStatus("saving…");
+    const changes: Array<{ slotIdx: number; dsp: 1 | 2; newCatalogId: string }> = [];
+    if (dsp1EditMap) {
+      for (const [slot, block] of dsp1EditMap) {
+        if (block.fixed || !block.model) continue;
+        const orig = origDsp1Map.get(slot);
+        if (!orig || orig.model !== block.model) {
+          changes.push({ slotIdx: slot, dsp: 1, newCatalogId: block.model });
+        }
+      }
+    }
+    try {
+      const res = await fetch("/api/stadium/editbuffer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, action: "saveAsNew", name: name.trim(), changes: changes.length > 0 ? changes : undefined }),
+      });
+      const j = await res.json() as { ok: boolean; newCid?: number; name?: string; error?: string };
+      if (j.ok) {
+        setSaveAsStatus(`✓ saved "${j.name}" (CID ${j.newCid})`);
+        setShowSaveAs(false);
+        if (dsp1EditMap) setOrigDsp1Map(new Map(dsp1EditMap));
+      } else {
+        setSaveAsStatus(`ERR: ${j.error}`);
+      }
+    } catch (err) {
+      setSaveAsStatus(`ERR: ${String(err)}`);
+    } finally {
+      setSavingAsNew(false);
+      setTimeout(() => setSaveAsStatus(""), 6000);
     }
   }, [dsp1EditMap, origDsp1Map, ip]);
 
@@ -2161,6 +2201,42 @@ export default function StadiumPage() {
                     className="text-xs font-mono"
                     style={{ color: "rgba(255,215,0,0.5)", cursor: "pointer" }}
                   >RESET</button>
+                )}
+                {presetSignalChain.length > 0 && !showSaveAs && (
+                  <button
+                    onClick={() => { setSaveAsName(devicePresetName || "My Preset"); setShowSaveAs(true); setSaveAsStatus(""); }}
+                    className="text-xs font-mono px-2 py-0.5 rounded"
+                    style={{ background: "rgba(99,102,241,0.18)", border: "1px solid rgba(99,102,241,0.5)", color: "#818cf8", cursor: "pointer" }}
+                  >SAVE AS USER PRESET</button>
+                )}
+                {showSaveAs && (
+                  <span className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={saveAsName}
+                      onChange={e => setSaveAsName(e.target.value)}
+                      onKeyDown={e => { if (e.key === "Enter") saveAsNewPreset(saveAsName); if (e.key === "Escape") setShowSaveAs(false); }}
+                      className="text-xs font-mono px-2 py-0.5 rounded"
+                      style={{ background: "#0e0e1a", border: "1px solid rgba(99,102,241,0.6)", color: "#e0e0ff", width: 180, outline: "none" }}
+                      autoFocus
+                    />
+                    <button
+                      onClick={() => saveAsNewPreset(saveAsName)}
+                      disabled={savingAsNew}
+                      className="text-xs font-mono px-2 py-0.5 rounded"
+                      style={{ background: "rgba(99,102,241,0.3)", border: "1px solid rgba(99,102,241,0.7)", color: "#818cf8", opacity: savingAsNew ? 0.5 : 1, cursor: savingAsNew ? "default" : "pointer" }}
+                    >{savingAsNew ? "SAVING…" : "SAVE"}</button>
+                    <button
+                      onClick={() => setShowSaveAs(false)}
+                      className="text-xs font-mono"
+                      style={{ color: "rgba(255,255,255,0.3)", cursor: "pointer" }}
+                    >✕</button>
+                  </span>
+                )}
+                {saveAsStatus && (
+                  <span className="text-xs font-mono" style={{ color: saveAsStatus.startsWith("ERR") ? "#ef4444" : "#4ade80" }}>
+                    {saveAsStatus}
+                  </span>
                 )}
                 {presetSignalChain.length > 0 && (
                   <button
