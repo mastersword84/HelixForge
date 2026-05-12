@@ -1217,6 +1217,15 @@ export default function StadiumPage() {
     setDsp1EditMap(d1);
     setDsp2EditMap(d2);
     setOrigDsp1Map(new Map(d1));
+
+    // Auto-assign stomps when no HSP stompMap is available (Forge presets, unknown presets).
+    if (!hspDsp2) {
+      const assignable = [...d1.entries(), ...d2.entries()]
+        .filter(([, b]) => !b.fixed)
+        .sort(([a], [b]) => a - b)
+        .map(([, b]) => ({ slot: b.slot, model: b.model, name: b.name, type: b.type }));
+      setStompMap({ bankA: assignable.slice(0, 10), bankB: assignable.slice(10, 20) });
+    }
     setOrigDsp2Map(new Map(d2));
   }, [presetSignalChain, presetSignalChainB, modelCatalogIds, modelNames, hspDsp2]);
 
