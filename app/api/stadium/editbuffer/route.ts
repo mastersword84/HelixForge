@@ -11,7 +11,7 @@ for (const [numStr, catId] of Object.entries(numericIdMapRaw as Record<string, s
 }
 
 // FourCC uint32 keys as numeric strings (how @msgpack/msgpack decodes integer map keys)
-const K_SFG_  = String(0x73666720); // "sfg_"
+const K_SFG_  = String(0x7366675F); // "sfg_"
 const K_FLOW  = String(0x666c6f77); // "flow"
 const K_BLKS  = String(0x626c6b73); // "blks"
 const K_MDLS  = String(0x6d646c73); // "mdls"
