@@ -100,6 +100,7 @@ interface BlockItemProps {
 }
 
 function BlockItem({ slotId, block, isChanged, imgFile, onEdit }: BlockItemProps) {
+  const [imgError, setImgError] = useState(false);
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: slotId,
     disabled: !!block.fixed,
@@ -139,8 +140,8 @@ function BlockItem({ slotId, block, isChanged, imgFile, onEdit }: BlockItemProps
             borderRadius: '50%', background: '#ffd700', boxShadow: '0 0 8px #ffd700aa', zIndex: 1,
           }} />
         )}
-        {imgFile
-          ? <img src={`/helix-icons/${imgFile}`} alt={block.name} style={{ width: 116, height: 116, objectFit: 'contain' }} />
+        {imgFile && !imgError
+          ? <img src={`/helix-icons/${imgFile}`} alt={block.name} onError={() => setImgError(true)} style={{ width: 116, height: 116, objectFit: 'contain' }} />
           : <span style={{ fontSize: 18, fontFamily: 'monospace', fontWeight: 'bold', color: border, letterSpacing: '0.08em' }}>{abbr}</span>
         }
       </div>

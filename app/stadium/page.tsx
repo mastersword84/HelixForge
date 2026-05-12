@@ -1140,22 +1140,30 @@ export default function StadiumPage() {
     if (!hasChain && !hspDsp2) { setDsp1EditMap(null); setDsp2EditMap(null); return; }
 
     const d1 = new Map<number, EditableBlock>();
-    const allDsp1 = [...presetSignalChain, ...presetSignalChainB];
+    // presetSignalChainB = DSP2 device data (flowArr[1]), not DSP1 path B.
+    // flowArr[0] already contains all DSP1 blocks (path A slots 0-13 + path B slots 14-27).
+    const allDsp1 = [...presetSignalChain];
 
     for (const { slotIdx, block } of allDsp1) {
       const b = block as Record<string, unknown>;
       const mdls  = b["mdls"] as Array<Record<string, unknown>> | undefined;
       const modelId = Array.isArray(mdls) && mdls.length > 0 ? (mdls[0]["id__"] as number) : null;
       const catalogId = (modelId != null && hasIds) ? modelCatalogIds[modelId] : undefined;
+      // Skip "None" placeholder slots (e.g. HD2_GateNone, HD2_DistNone)
+      if (catalogId?.toLowerCase().endsWith("none")) continue;
       const typeNum   = b["type"] as number | undefined;
       const typeStr   = catalogId
-        ? catalogId.toLowerCase().includes("split") ? "split"
-        : catalogId.toLowerCase().includes("join")  ? "join"
-        : "" // resolved from name below
+        ? catalogId.toLowerCase().includes("input")  ? "input"
+        : catalogId.toLowerCase().includes("output") ? "output"
+        : catalogId.toLowerCase().includes("split")  ? "split"
+        : catalogId.toLowerCase().includes("join")   ? "join"
+        : ""
         : typeNum === 8 ? "input" : typeNum === 4 ? "output" : "";
+      // Skip infrastructure blocks — Input/Output are routing, not editable effects
+      if (typeStr === "input" || typeStr === "output") continue;
       const name = (modelId != null ? modelNames[modelId] : undefined)
-        ?? (typeNum === 8 ? "Input" : typeNum === 4 ? "Output" : `Block ${slotIdx}`);
-      const fixed = !catalogId || typeStr === "input" || typeStr === "output";
+        ?? `Block ${slotIdx}`;
+      const fixed = !catalogId;
       d1.set(slotIdx, {
         slot: slotIdx, dsp: 1, path: slotIdx < 14 ? 0 : 1,
         model: catalogId ?? "", name, type: typeStr,
@@ -1166,11 +1174,14 @@ export default function StadiumPage() {
     const d2 = new Map<number, EditableBlock>();
     if (hspDsp2) {
       for (const hb of hspDsp2) {
-        const fixed = hb.type === "input" || hb.type === "output";
+        // Skip input/output routing connectors
+        if (hb.model.startsWith("P35_Input") || hb.type === "input" || hb.type === "output") continue;
+        // HSP path B blocks are already at slots 14–27 — use raw slot, no offset needed
+        const isRouting = hb.type === "split" || hb.type === "join" || hb.type === "merge";
         d2.set(hb.slot, {
           slot: hb.slot, dsp: 2, path: hb.path as 0 | 1,
           model: hb.model, name: hb.name, type: hb.type,
-          bypassed: false, fixed,
+          bypassed: false, fixed: isRouting,
         });
       }
     }
