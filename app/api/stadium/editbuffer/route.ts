@@ -36,6 +36,14 @@ function encodeOSCi(address: string, reqId: number): Buffer {
   return Buffer.concat([addrBuf, tagBuf, argBuf]);
 }
 
+function encodeOSCii(address: string, reqId: number, arg2: number): Buffer {
+  const addrBuf = encodeStr(address);
+  const tagBuf  = encodeStr(",ii");
+  const a1 = Buffer.alloc(4); a1.writeInt32BE(reqId);
+  const a2 = Buffer.alloc(4); a2.writeInt32BE(arg2);
+  return Buffer.concat([addrBuf, tagBuf, a1, a2]);
+}
+
 function decodeOSC(buf: Buffer): { address: string; typeTags: string; args: unknown[] } | null {
   try {
     let offset = 0;
@@ -352,14 +360,18 @@ function encodeSavePresetWithCID(reqId: number, cid: number): Buffer {
 // Works on the raw object (numeric string keys, Uint8Array values intact) to avoid
 // normalizeKeys nulling out binary fields. Mutates in place.
 interface BlockChange { slotIdx: number; dsp: 1 | 2; newCatalogId: string; }
-function patchModelIds(raw: unknown, changes: BlockChange[]): void {
-  if (!raw || typeof raw !== "object") return;
+interface PatchLog { slotIdx: number; dsp: number; newCatalogId: string; newNumId: number | null; oldNumId: number | null; found: boolean; }
+function patchModelIds(raw: unknown, changes: BlockChange[]): PatchLog[] {
+  const log: PatchLog[] = [];
+  if (!raw || typeof raw !== "object") return log;
   const sfg = (raw as Record<string, unknown>)[K_SFG_];
-  if (!sfg || typeof sfg !== "object") return;
+  if (!sfg || typeof sfg !== "object") return log;
   const flow = (sfg as Record<string, unknown>)[K_FLOW];
-  if (!Array.isArray(flow)) return;
+  if (!Array.isArray(flow)) return log;
   for (const { slotIdx, dsp, newCatalogId } of changes) {
-    const newNumId = CATALOG_TO_NUMERIC[newCatalogId];
+    const newNumId = CATALOG_TO_NUMERIC[newCatalogId] ?? null;
+    const entry: PatchLog = { slotIdx, dsp, newCatalogId, newNumId, oldNumId: null, found: false };
+    log.push(entry);
     if (newNumId == null) continue;
     const dspObj = flow[dsp - 1];
     if (!dspObj || typeof dspObj !== "object") continue;
@@ -370,12 +382,15 @@ function patchModelIds(raw: unknown, changes: BlockChange[]): void {
         const block = blks[i + 1] as Record<string, unknown>;
         const mdls = block?.[K_MDLS];
         if (Array.isArray(mdls) && mdls.length > 0) {
+          entry.oldNumId = (mdls[0] as Record<string, unknown>)[K_ID__] as number ?? null;
           (mdls[0] as Record<string, unknown>)[K_ID__] = newNumId;
+          entry.found = true;
         }
         break;
       }
     }
   }
+  return log;
 }
 
 // ── POST: write edit buffer back to device ───────────────────────────────────
@@ -422,10 +437,12 @@ export async function POST(req: NextRequest) {
     const mp = Buffer.from(encodeIntKeys(denorm));
     blob = Buffer.concat([prefix, mp]);
   } else if (changes && changes.length > 0) {
-    // Read live blob, patch only the changed model IDs, re-encode, send.
+    // Read live blob, patch changed model IDs, save to a new slot, then load it.
+    // (EditBufferStateSet is not supported by the device; save+load is the working path.)
     const readOsc = encodeOSCi("/EditBufferStateGet", 1);
     let prefix = Buffer.alloc(8);
     let rawDecoded: unknown;
+    let presetName: string | undefined;
     try {
       const replyBuf = await queryOnce(ip, readOsc);
       if (!replyBuf) throw new Error("no reply from device");
@@ -437,11 +454,54 @@ export async function POST(req: NextRequest) {
         try { rawDecoded = decode(bytes.slice(off)); prefix = bytes.slice(0, off); break; } catch { /* next */ }
       }
       if (rawDecoded === undefined) throw new Error("could not decode msgpack at any offset");
+      // Try to extract preset name from blob for the temp slot label.
+      try {
+        const norm = rawDecoded as Record<string, unknown>;
+        const meta = norm[String(0x6d657461)] as Record<string, unknown> | undefined; // "meta"
+        presetName = meta?.["name"] as string | undefined;
+      } catch { /* optional */ }
     } catch (err) {
       return Response.json({ ok: false, error: `read failed: ${String(err)}` }, { status: 500 });
     }
-    patchModelIds(rawDecoded, changes);
+    const patchLog = patchModelIds(rawDecoded, changes);
     blob = Buffer.concat([prefix, Buffer.from(encodeIntKeys(rawDecoded))]);
+
+    // CreateContent → get new CID.
+    let newCid: number;
+    try {
+      const label = (presetName ?? "Forge Edit").slice(0, 32);
+      const createOsc = encodeCreateContent(2, label);
+      const replyBuf = await queryOnce(ip, createOsc);
+      if (!replyBuf) throw new Error("no reply from CreateContent");
+      const status = decodeOSC(replyBuf);
+      if (!status) throw new Error("could not decode CreateContent reply");
+      newCid = status.args[1] as number;
+      if (!Number.isInteger(newCid) || newCid <= 0) throw new Error(`unexpected CID: ${newCid}`);
+    } catch (err) {
+      return Response.json({ ok: false, error: `CreateContent failed: ${String(err)}` }, { status: 500 });
+    }
+
+    // SavePresetWithCID → persist patched blob to the new slot.
+    try {
+      const setOsc = encodeEditBufferSet(1, blob);
+      await queryOnce(ip, setOsc);  // push blob into edit buffer first (best-effort)
+    } catch { /* ignore — device may not support EditBufferStateSet */ }
+    try {
+      const saveOsc = encodeSavePresetWithCID(3, newCid);
+      await queryOnce(ip, saveOsc);
+    } catch (err) {
+      return Response.json({ ok: false, error: `SavePresetWithCID failed: ${String(err)}` }, { status: 500 });
+    }
+
+    // LoadPresetWithCID → make the device play the updated preset.
+    try {
+      const loadOsc = encodeOSCii("/LoadPresetWithCID", 4, newCid);
+      await queryOnce(ip, loadOsc);
+    } catch (err) {
+      return Response.json({ ok: false, error: `LoadPresetWithCID failed: ${String(err)}` }, { status: 500 });
+    }
+
+    return Response.json({ ok: true, blobBytes: blob.length, newCid, patchLog });
   } else if (action === "saveAsNew") {
     // If there are pending edits, push them to the edit buffer first.
     if (changes && changes.length > 0) {

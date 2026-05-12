@@ -1287,6 +1287,15 @@ export default function StadiumPage() {
         changes.push({ slotIdx: slot, dsp: 1, newCatalogId: block.model });
       }
     }
+    if (dsp2EditMap) {
+      for (const [slot, block] of dsp2EditMap) {
+        if (block.fixed || !block.model) continue;
+        const orig = origDsp2Map.get(slot);
+        if (!orig || orig.model !== block.model) {
+          changes.push({ slotIdx: slot, dsp: 2, newCatalogId: block.model });
+        }
+      }
+    }
     if (changes.length === 0) return;
     setPushingChain(true);
     setChainPushStatus("pushing…");
@@ -1296,11 +1305,11 @@ export default function StadiumPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ip, changes }),
       });
-      const j = await res.json() as { ok: boolean; blobBytes?: number; error?: string };
+      const j = await res.json() as { ok: boolean; blobBytes?: number; patchLog?: unknown; error?: string };
       if (j.ok) {
         setChainPushStatus(`✓ ${j.blobBytes}b written`);
-        // Mark current state as saved
         setOrigDsp1Map(new Map(dsp1EditMap));
+        if (dsp2EditMap) setOrigDsp2Map(new Map(dsp2EditMap));
       } else {
         setChainPushStatus(`ERR: ${j.error}`);
       }
@@ -1310,7 +1319,7 @@ export default function StadiumPage() {
       setPushingChain(false);
       setTimeout(() => setChainPushStatus(""), 4000);
     }
-  }, [dsp1EditMap, origDsp1Map, ip]);
+  }, [dsp1EditMap, dsp2EditMap, origDsp1Map, origDsp2Map, ip]);
 
   const saveAsNewPreset = useCallback(async (name: string) => {
     if (!name.trim()) return;
