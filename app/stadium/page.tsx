@@ -967,6 +967,8 @@ export default function StadiumPage() {
   const [chainPickerInfo, setChainPickerInfo] = useState<{ slotId: string; block: EditableBlock } | null>(null);
   const [editBlobB64, setEditBlobB64] = useState<string>("");
   const [pushStatus, setPushStatus] = useState("");
+  const [pushingChain, setPushingChain] = useState(false);
+  const [chainPushStatus, setChainPushStatus] = useState("");
   // command center
   // pending forge import (from /forge "Send to Stadium")
   const [pendingImport, setPendingImport] = useState<{
@@ -1239,6 +1241,41 @@ export default function StadiumPage() {
     else              setDsp2EditMap(p => { const m = new Map(p ?? new Map<number,EditableBlock>()); m.set(slot, updated); return m; });
     setChainPickerInfo(null);
   }, [chainPickerInfo]);
+
+  const pushChainToDevice = useCallback(async () => {
+    if (!dsp1EditMap) return;
+    const changes: Array<{ slotIdx: number; dsp: 1 | 2; newCatalogId: string }> = [];
+    for (const [slot, block] of dsp1EditMap) {
+      if (block.fixed || !block.model) continue;
+      const orig = origDsp1Map.get(slot);
+      if (!orig || orig.model !== block.model) {
+        changes.push({ slotIdx: slot, dsp: 1, newCatalogId: block.model });
+      }
+    }
+    if (changes.length === 0) return;
+    setPushingChain(true);
+    setChainPushStatus("pushing…");
+    try {
+      const res = await fetch("/api/stadium/editbuffer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, changes }),
+      });
+      const j = await res.json() as { ok: boolean; blobBytes?: number; error?: string };
+      if (j.ok) {
+        setChainPushStatus(`✓ ${j.blobBytes}b written`);
+        // Mark current state as saved
+        setOrigDsp1Map(new Map(dsp1EditMap));
+      } else {
+        setChainPushStatus(`ERR: ${j.error}`);
+      }
+    } catch (err) {
+      setChainPushStatus(`ERR: ${String(err)}`);
+    } finally {
+      setPushingChain(false);
+      setTimeout(() => setChainPushStatus(""), 4000);
+    }
+  }, [dsp1EditMap, origDsp1Map, ip]);
 
   const isDirty = useCallback((): boolean => {
     if (!dsp1EditMap || !dsp2EditMap) return false;
@@ -2103,6 +2140,19 @@ export default function StadiumPage() {
                 {isDirty() && (
                   <span className="text-xs font-mono px-2 py-0.5 rounded" style={{ background: "rgba(255,215,0,0.12)", border: "1px solid rgba(255,215,0,0.35)", color: "#ffd700" }}>
                     ● UNSAVED CHANGES
+                  </span>
+                )}
+                {isDirty() && (
+                  <button
+                    onClick={pushChainToDevice}
+                    disabled={pushingChain}
+                    className="text-xs font-mono px-2 py-0.5 rounded"
+                    style={{ background: "rgba(255,107,26,0.18)", border: "1px solid rgba(255,107,26,0.5)", color: "#ff6b1a", opacity: pushingChain ? 0.5 : 1, cursor: pushingChain ? "default" : "pointer" }}
+                  >{pushingChain ? "PUSHING…" : "PUSH TO DEVICE"}</button>
+                )}
+                {chainPushStatus && (
+                  <span className="text-xs font-mono" style={{ color: chainPushStatus.startsWith("ERR") ? "#ef4444" : "#4ade80" }}>
+                    {chainPushStatus}
                   </span>
                 )}
                 {isDirty() && (

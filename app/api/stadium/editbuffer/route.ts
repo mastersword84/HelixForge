@@ -2,6 +2,20 @@ import { NextRequest } from "next/server";
 import * as zmq from "zeromq";
 import { decode } from "@msgpack/msgpack";
 import { encodeIntKeys } from "@/lib/stadium/msgpack-int-keys";
+import numericIdMapRaw from "@/lib/helix-numeric-id-map.json";
+
+// Reverse map: catalogId → first matching numericId
+const CATALOG_TO_NUMERIC: Record<string, number> = {};
+for (const [numStr, catId] of Object.entries(numericIdMapRaw as Record<string, string>)) {
+  if (!(catId in CATALOG_TO_NUMERIC)) CATALOG_TO_NUMERIC[catId] = parseInt(numStr, 10);
+}
+
+// FourCC uint32 keys as numeric strings (how @msgpack/msgpack decodes integer map keys)
+const K_SFG_  = String(0x73666720); // "sfg_"
+const K_FLOW  = String(0x666c6f77); // "flow"
+const K_BLKS  = String(0x626c6b73); // "blks"
+const K_MDLS  = String(0x6d646c73); // "mdls"
+const K_ID__  = String(0x69645F5F); // "id__"
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -307,16 +321,48 @@ export async function GET(req: NextRequest) {
   });
 }
 
+// Patch changed model IDs directly into the raw decoded msgpack object.
+// Works on the raw object (numeric string keys, Uint8Array values intact) to avoid
+// normalizeKeys nulling out binary fields. Mutates in place.
+interface BlockChange { slotIdx: number; dsp: 1 | 2; newCatalogId: string; }
+function patchModelIds(raw: unknown, changes: BlockChange[]): void {
+  if (!raw || typeof raw !== "object") return;
+  const sfg = (raw as Record<string, unknown>)[K_SFG_];
+  if (!sfg || typeof sfg !== "object") return;
+  const flow = (sfg as Record<string, unknown>)[K_FLOW];
+  if (!Array.isArray(flow)) return;
+  for (const { slotIdx, dsp, newCatalogId } of changes) {
+    const newNumId = CATALOG_TO_NUMERIC[newCatalogId];
+    if (newNumId == null) continue;
+    const dspObj = flow[dsp - 1];
+    if (!dspObj || typeof dspObj !== "object") continue;
+    const blks = (dspObj as Record<string, unknown>)[K_BLKS];
+    if (!Array.isArray(blks)) continue;
+    for (let i = 0; i + 1 < blks.length; i += 2) {
+      if (Number(blks[i]) === slotIdx) {
+        const block = blks[i + 1] as Record<string, unknown>;
+        const mdls = block?.[K_MDLS];
+        if (Array.isArray(mdls) && mdls.length > 0) {
+          (mdls[0] as Record<string, unknown>)[K_ID__] = newNumId;
+        }
+        break;
+      }
+    }
+  }
+}
+
 // ── POST: write edit buffer back to device ───────────────────────────────────
-// Body: { ip?, rawBlob?: string (base64 round-trip), data?: unknown (re-encode from normalized JSON) }
+// Body: { ip?, rawBlob?: string (base64 round-trip), data?: unknown (re-encode from normalized JSON),
+//         changes?: Array<{slotIdx, dsp, newCatalogId}> (patch specific blocks) }
 
 export async function POST(req: NextRequest) {
-  let ip: string, rawBlob: string | undefined, data: unknown | undefined;
+  let ip: string, rawBlob: string | undefined, data: unknown | undefined, changes: BlockChange[] | undefined;
   try {
-    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown };
+    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown; changes?: BlockChange[] };
     ip      = body.ip    ?? "192.168.0.117";
     rawBlob = body.rawBlob;
     data    = body.data;
+    changes = body.changes;
   } catch {
     return Response.json({ ok: false, error: "bad JSON" }, { status: 400 });
   }
@@ -346,8 +392,29 @@ export async function POST(req: NextRequest) {
     const denorm = denormalize(data);
     const mp = Buffer.from(encodeIntKeys(denorm));
     blob = Buffer.concat([prefix, mp]);
+  } else if (changes && changes.length > 0) {
+    // Read live blob, patch only the changed model IDs, re-encode, send.
+    const readOsc = encodeOSCi("/EditBufferStateGet", 1);
+    let prefix = Buffer.alloc(8);
+    let rawDecoded: unknown;
+    try {
+      const replyBuf = await queryOnce(ip, readOsc);
+      if (!replyBuf) throw new Error("no reply from device");
+      const osc = decodeOSC(replyBuf);
+      const bArg = osc?.args[2] as { _b64?: string } | undefined;
+      if (!bArg?._b64) throw new Error("empty blob in reply");
+      const bytes = Buffer.from(bArg._b64, "base64");
+      for (const off of [0, 4, 8, 12, 16]) {
+        try { rawDecoded = decode(bytes.slice(off)); prefix = bytes.slice(0, off); break; } catch { /* next */ }
+      }
+      if (rawDecoded === undefined) throw new Error("could not decode msgpack at any offset");
+    } catch (err) {
+      return Response.json({ ok: false, error: `read failed: ${String(err)}` }, { status: 500 });
+    }
+    patchModelIds(rawDecoded, changes);
+    blob = Buffer.concat([prefix, Buffer.from(encodeIntKeys(rawDecoded))]);
   } else {
-    return Response.json({ ok: false, error: "provide rawBlob or data" }, { status: 400 });
+    return Response.json({ ok: false, error: "provide rawBlob, data, or changes" }, { status: 400 });
   }
 
   const osc = encodeEditBufferSet(1, blob);
