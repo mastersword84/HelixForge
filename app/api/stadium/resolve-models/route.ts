@@ -96,9 +96,11 @@ function findHspFile(presetName: string): string | null {
   try {
     const files = readdirSync(SAMPLES_DIR).filter(f => f.endsWith(".hsp"));
     const target = presetName.trim().toLowerCase();
+    const targetNorm = target.replace(/[_\s-]+/g, "");
     return files.find(f => {
       const n = f.replace(/\.hsp$/i, "").toLowerCase();
-      return n === target || n.replace(/[_\s-]+/g, "") === target.replace(/[_\s-]+/g, "");
+      const nNorm = n.replace(/[_\s-]+/g, "");
+      return n === target || nNorm === targetNorm || targetNorm.startsWith(nNorm);
     }) ?? null;
   } catch { return null; }
 }

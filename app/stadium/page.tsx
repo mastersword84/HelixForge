@@ -1220,7 +1220,7 @@ export default function StadiumPage() {
 
     // Auto-assign stomps when no HSP stompMap is available (Forge presets, unknown presets).
     if (!hspDsp2) {
-      const assignable = [...d1.entries(), ...d2.entries()]
+      const assignable = [...d1.entries()]
         .filter(([, b]) => !b.fixed)
         .sort(([a], [b]) => a - b)
         .map(([, b]) => ({ slot: b.slot, model: b.model, name: b.name, type: b.type }));
