@@ -4,7 +4,7 @@
  * but are not part of the draggable effects chain, so they get their own strip. Selecting one opens the
  * normal block inspector; the dropdown changes its source (/ModelSet, same as swapping an amp).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import numericIdMap from '@/lib/helix-numeric-id-map.json';
 import { BlockInspector, type ParamValue } from './BlockInspector';
 import type { EditableBlock } from './SignalChainEditor';
@@ -54,6 +54,14 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
   const open = openState || sel !== null;
   const [seq, setSeq] = useState(40000);
   const [pick, setPick] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // bring the settings into view when a circle on the chain (or a chip) is clicked
+  const selKey = sel ? `${sel.flow}:${sel.slot}` : '';
+  useEffect(() => {
+    if (!selKey) return;
+    const t = setTimeout(() => wrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [selKey]);
 
   const items: Item[] = [];
   [chainA, chainB].forEach((chain, flow) => {
@@ -107,7 +115,7 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
   if (cur && options.length && !options.some(o => o.cat === cur.cat)) options.push({ cat: cur.cat, n: NUMERIC_OF[cur.cat], name: pretty(cur.cat) });
 
   return (
-    <div style={{ borderTop: '1px solid var(--forge-border)', background: 'var(--forge-black)' }}>
+    <div ref={wrapRef} style={{ borderTop: '1px solid var(--forge-border)', background: 'var(--forge-black)', scrollMarginTop: 8 }}>
       <button onClick={() => { if (open) { setOpen(false); setSel(null); } else setOpen(true); }} style={{
         width: '100%', textAlign: 'left', padding: '12px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer',
         background: 'transparent', border: 'none', color: 'var(--forge-text)',
