@@ -4,8 +4,12 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import modelDefsRaw from "@/lib/helix-model-defs.json";
 import allModelsRaw from "@/lib/helix-all-models.json";
+import paramNames from "@/lib/param-names.json";
+import numericIdMap from "@/lib/helix-numeric-id-map.json";
+import { BlockInspector, type ParamValue } from "./BlockInspector";
 import { SignalChainEditor, type EditableBlock, type EditMap } from "./SignalChainEditor";
 import { BlockPickerModal } from "./BlockPickerModal";
+import { FootswitchPanel } from "./FootswitchPanel";
 
 // ── Helix color palette (matches companion app colour names) ─────────────────
 const HELIX_COLORS: Array<{ id: number; name: string; hex: string }> = [
@@ -26,14 +30,14 @@ const HELIX_COLORS: Array<{ id: number; name: string; hex: string }> = [
 // ── Block category → color + abbreviation ─────────────────────────────────────
 function getBlockCat(label: string): { border: string; bg: string; abbr: string } {
   const l = label.toLowerCase();
-  if (l === "input")  return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "IN" };
-  if (l === "output") return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "OUT" };
+  if (l === "input")  return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "IN" };
+  if (l === "output") return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "OUT" };
   if (/\bamp\b|twin|deluxe|princeton|plexi|jcm|mesa|marshall|vox|ac\d|fender|friedman|matchless|dumble|rectif/i.test(l))
     return { border: "#e03030", bg: "#200808", abbr: "AMP" };
   if (/\bcab\b/i.test(l))
-    return { border: "#b04820", bg: "#180c05", abbr: "CAB" };
+    return { border: "#8f4f1a", bg: "#180c05", abbr: "CAB" };
   if (/dist|fuzz|drive|overdrive|boost|screamer|rat\b|klon|muff/i.test(l))
-    return { border: "#c06010", bg: "#180e03", abbr: "DIST" };
+    return { border: "var(--forge-dim)", bg: "#180e03", abbr: "DIST" };
   if (/delay|echo|slapback/i.test(l))
     return { border: "#20c070", bg: "#061a0e", abbr: "DLY" };
   if (/reverb|plate|hall|spring|room|cathedral/i.test(l))
@@ -55,10 +59,10 @@ function getBlockCat(label: string): { border: string; bg: string; abbr: string 
   if (/tremolo|trem\b/i.test(l))
     return { border: "#c040a0", bg: "#180810", abbr: "TRM" };
   if (/volume|vol\b/i.test(l))
-    return { border: "#606090", bg: "#0c0c16", abbr: "VOL" };
+    return { border: "var(--forge-muted)", bg: "#0c0c16", abbr: "VOL" };
   if (/looper/i.test(l))
     return { border: "#00b060", bg: "#001a0c", abbr: "LP" };
-  return { border: "#3a3a5a", bg: "#0e0e1a", abbr: "FX" };
+  return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "FX" };
 }
 
 // ── Catalog model helpers ─────────────────────────────────────────────────────
@@ -90,6 +94,9 @@ function modelDisplayName(id: string): string {
   for (const p of strips) { if (s.startsWith(p)) { s = s.slice(p.length); break; } }
   return s.replace(/([A-Z][a-z]+)/g,' $1').replace(/([A-Z]+)(?=[A-Z][a-z])/g,' $1').replace(/([a-z])(\d)/g,'$1 $2').replace(/(\d)([A-Z])/g,'$1 $2').trim() || id;
 }
+
+const LED_BY_CAT: Record<string, string> = { Amp: "#f04848", Preamp: "#f04848", Cab: "#e8559a", Distortion: "#ff8a1f", Delay: "#2fd47a", Reverb: "#f0703a", Modulation: "#2aa8ff", Dynamics: "#e8d03a", EQ: "#e8d03a", "Pitch/Synth": "#a064ff", "Wah/Filter": "#a064ff", "Volume/Pan": "#2ad8d0" };
+const ledColorOf = (model: string): string => LED_BY_CAT[ALL_MODELS.find(m => m.id === model)?.cat ?? ""] ?? "#9aa0ac";
 
 const ALL_MODELS: CatalogModel[] = (allModelsRaw as Array<{ id: string; name: string; short: string; cat: string; abbr: string; img: string | null }>)
   .map(m => {
@@ -222,20 +229,20 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
   return (
     <div
       className="flex flex-col gap-4 px-4 py-4 rounded-xl"
-      style={{ background: "#0d0d16", border: "1px solid #1e1e30" }}
+      style={{ background: "var(--forge-black)", border: "1px solid var(--forge-iron)" }}
     >
       {/* Header */}
       <div className="flex items-center gap-3">
-        <span className="text-xs font-mono tracking-widest" style={{ color: "#5a5a80" }}>STOMP SWITCHES</span>
+        <span className="text-xs font-mono tracking-widest" style={{ color: "var(--forge-muted)" }}>STOMP SWITCHES</span>
         {/* A / B bank toggle */}
-        <div className="flex rounded overflow-hidden" style={{ border: "1px solid #2a2a3a" }}>
+        <div className="flex rounded overflow-hidden" style={{ border: "1px solid var(--forge-metal)" }}>
           {(['a','b'] as const).map(bank => (
             <button
               key={bank}
               onClick={() => setStompBank(bank)}
               className="px-3 py-0.5 text-xs font-mono font-bold tracking-widest"
               style={stompBank === bank
-                ? { background: "rgba(255,107,26,0.25)", color: "#ff6b1a" }
+                ? { background: "color-mix(in srgb, var(--forge-ember) 25%, transparent)", color: "var(--forge-ember)" }
                 : { background: "transparent", color: "rgba(255,255,255,0.25)" }}
             >
               {bank.toUpperCase()}
@@ -246,7 +253,7 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
           onClick={pushToDevice}
           disabled={pushing}
           className="ml-auto px-3 py-1 text-xs font-mono rounded"
-          style={{ background: "rgba(255,107,26,0.15)", border: "1px solid rgba(255,107,26,0.4)", color: "#ff6b1a", opacity: pushing ? 0.5 : 1 }}
+          style={{ background: "color-mix(in srgb, var(--forge-ember) 15%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 40%, transparent)", color: "var(--forge-ember)", opacity: pushing ? 0.5 : 1 }}
         >
           {pushing ? "…" : "WRITE TO DEVICE"}
         </button>
@@ -332,15 +339,15 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
           </div>
           <div className="flex flex-col items-center rounded justify-between" style={{
             minHeight: 96, minWidth: 80, padding: "8px 4px 7px", gap: 5,
-            background: "linear-gradient(180deg, #16161f 0%, #0e0e16 100%)",
-            border: "1px solid #3a2a1a", boxShadow: "0 0 14px rgba(255,107,26,0.08), inset 0 1px 0 rgba(255,255,255,0.03)",
+            background: "linear-gradient(180deg, var(--forge-steel) 0%, var(--forge-black) 100%)",
+            border: "1px solid #3a2a1a", boxShadow: "0 0 14px color-mix(in srgb, var(--forge-ember) 8%, transparent), inset 0 1px 0 rgba(255,255,255,0.03)",
             flexShrink: 0,
           }}>
-            <div style={{ width: 30, height: 30, borderRadius: 7, background: "radial-gradient(135deg, #1e1410, #0e0a06)", border: "1.5px solid #ff6b1a55", boxShadow: "0 0 8px rgba(255,107,26,0.25)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <span style={{ fontSize: 9, fontFamily: "monospace", fontWeight: 700, color: "#ff6b1a" }}>⬡</span>
+            <div style={{ width: 30, height: 30, borderRadius: 7, background: "radial-gradient(135deg, #1e1410, #0e0a06)", border: "1.5px solid color-mix(in srgb, var(--forge-ember) 33%, transparent)", boxShadow: "0 0 8px color-mix(in srgb, var(--forge-ember) 25%, transparent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ fontSize: 9, fontFamily: "monospace", fontWeight: 700, color: "var(--forge-ember)" }}>⬡</span>
             </div>
-            <div style={{ width: 7, height: 7, borderRadius: "50%", background: "#ff6b1a", boxShadow: "0 0 7px 2px rgba(255,107,26,0.5)" }} />
-            <span style={{ fontSize: 6.5, fontFamily: "monospace", letterSpacing: "0.04em", color: "rgba(255,107,26,0.7)", textAlign: "center", lineHeight: 1.3 }}>TAP<br/>STOMP<br/>PRESET</span>
+            <div style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--forge-ember)", boxShadow: "0 0 7px 2px color-mix(in srgb, var(--forge-ember) 50%, transparent)" }} />
+            <span style={{ fontSize: 6.5, fontFamily: "monospace", letterSpacing: "0.04em", color: "color-mix(in srgb, var(--forge-ember) 70%, transparent)", textAlign: "center", lineHeight: 1.3 }}>TAP<br/>STOMP<br/>PRESET</span>
           </div>
         </div>
         {/* Bottom row + TUNER */}
@@ -350,7 +357,7 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
           </div>
           <div className="flex flex-col items-center rounded justify-between" style={{
             minHeight: 96, minWidth: 80, padding: "8px 4px 7px", gap: 5,
-            background: "linear-gradient(180deg, #16161f 0%, #0e0e16 100%)",
+            background: "linear-gradient(180deg, var(--forge-steel) 0%, var(--forge-black) 100%)",
             border: "1px solid #1a2a3a", boxShadow: "0 0 14px rgba(0,200,255,0.06), inset 0 1px 0 rgba(255,255,255,0.03)",
             flexShrink: 0,
           }}>
@@ -376,11 +383,11 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
         return (
           <div
             className="flex flex-col rounded-xl overflow-hidden"
-            style={{ background: "#0a0a14", border: "1px solid #ff6b1a55", boxShadow: "0 0 24px rgba(255,107,26,0.12)" }}
+            style={{ background: "var(--forge-black)", border: "1px solid color-mix(in srgb, var(--forge-ember) 33%, transparent)", boxShadow: "0 0 24px color-mix(in srgb, var(--forge-ember) 12%, transparent)" }}
           >
             {/* Picker header */}
-            <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: "#1a1a28", background: "#0d0d18" }}>
-              <span className="text-xs font-mono tracking-widest" style={{ color: "#ff6b1a" }}>
+            <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: "var(--forge-steel)", background: "var(--forge-black)" }}>
+              <span className="text-xs font-mono tracking-widest" style={{ color: "var(--forge-ember)" }}>
                 {pickerSlot != null && pickerSlot <= 12
                   ? `STOMP A · ${pickerSlot}`
                   : pickerSlot != null
@@ -392,8 +399,8 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
                   <button key={t} onClick={() => setPickerTab(t)}
                     className="px-2 py-0.5 text-xs font-mono rounded tracking-widest"
                     style={pickerTab === t
-                      ? { background: "rgba(255,107,26,0.25)", border: "1px solid #ff6b1a", color: "#ff6b1a" }
-                      : { background: "transparent", border: "1px solid #2a2a3a", color: "rgba(255,255,255,0.35)" }}
+                      ? { background: "color-mix(in srgb, var(--forge-ember) 25%, transparent)", border: "1px solid var(--forge-ember)", color: "var(--forge-ember)" }
+                      : { background: "transparent", border: "1px solid var(--forge-metal)", color: "rgba(255,255,255,0.35)" }}
                   >
                     {t.toUpperCase()}
                   </button>
@@ -411,8 +418,8 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
                     <button key={c} onClick={() => setPickerCat(c)}
                       className="px-2 py-0.5 text-xs font-mono rounded"
                       style={pickerCat === c
-                        ? { background: "rgba(255,107,26,0.25)", border: "1px solid #ff6b1a55", color: "#ff6b1a" }
-                        : { background: "rgba(255,255,255,0.04)", border: "1px solid #1e1e2e", color: "rgba(255,255,255,0.35)" }}
+                        ? { background: "color-mix(in srgb, var(--forge-ember) 25%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 33%, transparent)", color: "var(--forge-ember)" }
+                        : { background: "rgba(255,255,255,0.04)", border: "1px solid var(--forge-iron)", color: "rgba(255,255,255,0.35)" }}
                     >{c}</button>
                   ))}
                   {draft.model && (
@@ -444,7 +451,7 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
                           style={{
                             width: 140, height: 140, borderRadius: 22,
                             background: isSelected ? m.bg : "rgba(255,255,255,0.02)",
-                            border: `2px solid ${isSelected ? m.border : "#1e1e2e"}`,
+                            border: `2px solid ${isSelected ? m.border : "var(--forge-iron)"}`,
                             boxShadow: isSelected
                               ? `0 0 28px ${m.border}66, inset 0 0 36px ${m.border}0c`
                               : "none",
@@ -456,7 +463,7 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
                         >
                           <div style={{
                             width: 116, height: 116, borderRadius: 18,
-                            background: m.img ? "#0a0a14" : m.bg,
+                            background: m.img ? "var(--forge-black)" : m.bg,
                             border: `2px solid ${isSelected ? m.border : m.border + "55"}`,
                             display: "flex", alignItems: "center", justifyContent: "center",
                             overflow: "hidden", flexShrink: 0,
@@ -493,7 +500,7 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
                     onClick={() => setDraft({ ...draft, midiEnabled: !draft.midiEnabled })}
                     style={{
                       width: 36, height: 20, borderRadius: 10, transition: "all 0.2s",
-                      background: draft.midiEnabled ? "#4ade80" : "#2a2a3a",
+                      background: draft.midiEnabled ? "#4ade80" : "var(--forge-metal)",
                       position: "relative", flexShrink: 0, cursor: "pointer",
                     }}
                   >
@@ -569,13 +576,13 @@ function Pedalboard({ stomps, ip, devicePresetName, stompMap, onStompsChange }: 
             )}
 
             {/* Picker footer */}
-            <div className="flex items-center gap-2 px-3 py-2 border-t" style={{ borderColor: "#1a1a28" }}>
+            <div className="flex items-center gap-2 px-3 py-2 border-t" style={{ borderColor: "var(--forge-steel)" }}>
               {draft.model && (
                 <span className="text-xs font-mono opacity-40 flex-1 truncate">{draft.model}</span>
               )}
               <button onClick={applyPicker}
                 className="px-4 py-1.5 text-xs font-mono rounded font-bold ml-auto"
-                style={{ background: "#ff6b1a", color: "#000" }}
+                style={{ background: "var(--forge-ember)", color: "#000" }}
               >APPLY</button>
               <button onClick={() => setPickerSlot(null)}
                 className="px-3 py-1.5 text-xs font-mono rounded opacity-40"
@@ -599,8 +606,8 @@ function StompButton({ slot, block, onEdit }: { slot: StompSlot; block?: BlockIn
   const blockCat = block ? (() => {
     switch (block.type) {
       case "amp": case "pre": return { border: "#e03030", bg: "#200808", abbr: "AMP" };
-      case "cab": return { border: "#b04820", bg: "#180c05", abbr: "CAB" };
-      case "dist": return { border: "#c06010", bg: "#180e03", abbr: "DIST" };
+      case "cab": return { border: "#8f4f1a", bg: "#180c05", abbr: "CAB" };
+      case "dist": return { border: "var(--forge-dim)", bg: "#180e03", abbr: "DIST" };
       case "delay": return { border: "#20c070", bg: "#061a0e", abbr: "DLY" };
       case "reverb": return { border: "#20a0c0", bg: "#061318", abbr: "REV" };
       default: return getBlockCat(block.name);
@@ -609,8 +616,8 @@ function StompButton({ slot, block, onEdit }: { slot: StompSlot; block?: BlockIn
   const blockModelInfo = block ? ALL_MODELS.find(m => m.id === block.model || m.id === block.model.replace(/Stereo$/,"Mono") || m.id === block.model.replace(/Mono$/,"Stereo")) : null;
 
   const accentColor = modelInfo?.border ?? blockCat?.border ?? (hasContent ? helixColor.hex : null);
-  const ledColor = accentColor ?? "#16162a";
-  const borderColor = accentColor ? accentColor + "66" : "#1e1e2e";
+  const ledColor = accentColor ?? "var(--forge-steel)";
+  const borderColor = accentColor ? accentColor + "66" : "var(--forge-iron)";
   const displayName = labelTrimmed || modelInfo?.name || block?.name || "";
 
   return (
@@ -619,7 +626,7 @@ function StompButton({ slot, block, onEdit }: { slot: StompSlot; block?: BlockIn
       className="rounded transition-all"
       style={{
         display: "flex", flexDirection: "column", alignItems: "stretch",
-        background: "linear-gradient(180deg, #16161f 0%, #0e0e16 100%)",
+        background: "linear-gradient(180deg, var(--forge-steel) 0%, var(--forge-black) 100%)",
         border: `1px solid ${borderColor}`,
         boxShadow: (hasContent || block)
           ? `0 0 14px ${ledColor}18, inset 0 1px 0 rgba(255,255,255,0.04)`
@@ -678,7 +685,7 @@ function StompButton({ slot, block, onEdit }: { slot: StompSlot; block?: BlockIn
         {/* LED */}
         <div style={{
           width: 7, height: 7, borderRadius: "50%",
-          background: (hasContent || block) ? ledColor : "#16162a",
+          background: (hasContent || block) ? ledColor : "var(--forge-steel)",
           boxShadow: (hasContent || block) ? `0 0 7px 2px ${ledColor}66` : "none",
           transition: "all 0.2s", flexShrink: 0,
         }} />
@@ -805,8 +812,8 @@ function CommandCenter({ ip }: { ip: string }) {
           <button key={s.id} onClick={() => openEdit(s)}
             className="flex flex-col items-start gap-0.5 px-3 py-2.5 text-left transition-all"
             style={{
-              borderBottom: si < 3 ? "1px solid #141408" : undefined,
-              borderRight: si % 3 !== 2 ? "1px solid #141408" : undefined,
+              borderBottom: si < 3 ? "1px solid var(--forge-dark)" : undefined,
+              borderRight: si % 3 !== 2 ? "1px solid var(--forge-dark)" : undefined,
             }}
             onMouseEnter={e => (e.currentTarget.style.background = "rgba(251,191,36,0.04)")}
             onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
@@ -934,7 +941,10 @@ export default function StadiumPage() {
   const [replayName, setReplayName] = useState("");
   const [replayStatus, setReplayStatus] = useState("");
   // preset browser
-  const [browserTab, setBrowserTab] = useState<BrowserTab>("factory");
+  const [browserTab, setBrowserTab] = useState<BrowserTab>("setlists");
+  const [browserSearch, setBrowserSearch] = useState("");
+  const [showDebug, setShowDebug] = useState(false);
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [browserPresets, setBrowserPresets] = useState<PresetEntry[]>([]);
   const [browserLoading, setBrowserLoading] = useState(false);
   const [browserError, setBrowserError] = useState("");
@@ -981,6 +991,7 @@ export default function StadiumPage() {
   } | null>(null);
   const [importStatus, setImportStatus] = useState("");
   const esRef = useRef<EventSource | null>(null);
+  const refreshBypassRef = useRef<() => void>(() => {});
   const paramsRef = useRef<Map<string, ParamEntry>>(new Map());
   const capturingRef = useRef(false);
   const capturedRef = useRef<RawEvent[]>([]);
@@ -1057,6 +1068,15 @@ export default function StadiumPage() {
           setCaptured([...capturedRef.current]);
         }
         const portLabel = evt.port ? `:${evt.port}` : "";
+
+        if (evt.topic === "/activateSnapshot") {
+          const a = (evt.data as { args?: unknown[] })?.args;
+          const idx = Array.isArray(a) ? a[a.length - 1] : undefined;
+          if (typeof idx === "number" && idx >= 0 && idx < 8) {
+            setSnapshotIdx(idx);
+            setTimeout(() => refreshBypassRef.current(), 450);
+          }
+        }
 
         if (evt.topic === "/dspEvent") {
           const d = evt.data as DspRaw;
@@ -1209,7 +1229,7 @@ export default function StadiumPage() {
         d2.set(slotIdx, {
           slot: slotIdx, dsp: 2, path: slotIdx >= 14 ? 1 : 0,
           model: catalogId, name, type: typeStr || "fx",
-          bypassed: false, fixed: isRouting,
+          bypassed: b["enbl"] === 0 || b["enbl"] === false, fixed: isRouting,
         });
       }
     }
@@ -1231,7 +1251,34 @@ export default function StadiumPage() {
 
   // ── Edit map handlers ────────────────────────────────────────────────────────
 
+  // Live edits on the Helix: /doAgenda carries a msgpack map such as {bloc, cmnd:"clrb", flow}
+  const agendaSeq = useRef(9800);
+  const sendAgenda = useCallback((fields: Array<[string, number | string]>) => {
+    const hex = (n: number) => n.toString(16).padStart(2, "0");
+    const str = (t: string) => "a4" + Buffer.from(t, "latin1").toString("hex");
+    let h = "91" + hex(0x80 + fields.length);
+    for (const [k, v] of fields) h += str(k) + (typeof v === "number" ? hex(v) : "ce" + Buffer.from(v, "latin1").toString("hex"));
+    return fetch("/api/stadium/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, port: "2002", address: "/doAgenda", typeTags: "ib", args: [agendaSeq.current++, { hex: h }] }),
+    }).then(() => setTimeout(() => readEditBufferRef.current(), 700)).catch(() => {});
+  }, [ip]);
+
+  const sendHistory = useCallback((cmd: "undo" | "redo") => {
+    fetch("/api/stadium/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, port: "2002", address: "/" + cmd, typeTags: "i", args: [agendaSeq.current++] }),
+    }).then(() => setTimeout(() => readEditBufferRef.current(), 700)).catch(() => {});
+  }, [ip]);
+
   const handleChainSwap = useCallback((slotIdA: string, slotIdB: string) => {
+    {
+      const [pa, sa] = slotIdA.split(":"), [pb, sb] = slotIdB.split(":");
+      if (!hspDsp2 || (pa === "d1" && pb === "d1")) {
+        void sendAgenda([["bl_d", Number(sb)], ["bl_s", Number(sa)], ["cmnd", "movb"], ["fl_d", pb === "d1" ? 0 : 1], ["fl_s", pa === "d1" ? 0 : 1]]);
+        return;
+      }
+    }
     const parse = (id: string) => { const [p, s] = id.split(":"); return { pfx: p as "d1"|"d2", slot: Number(s) }; };
     const a = parse(slotIdA), b = parse(slotIdB);
     setDsp1EditMap(prev => {
@@ -1254,18 +1301,125 @@ export default function StadiumPage() {
       if (blkB) d1.set(a.slot, { ...blkB, slot: a.slot, dsp: 1, path: a.slot < 14 ? 0 : 1 }); else d1.delete(a.slot);
       setDsp2EditMap(nd2); return next;
     });
-  }, [dsp2EditMap]);
+  }, [dsp2EditMap, hspDsp2, sendAgenda]);
 
   const handleChainDelete = useCallback((slotId: string) => {
     const [pfx, s] = slotId.split(":");
     const slot = Number(s);
+    if (pfx === "d1" || !hspDsp2) { void sendAgenda([["bloc", slot], ["cmnd", "clrb"], ["flow", pfx === "d1" ? 0 : 1]]); return; }
     if (pfx === "d1") setDsp1EditMap(p => { const m = new Map(p ?? new Map<number,EditableBlock>()); m.delete(slot); return m; });
     else              setDsp2EditMap(p => { const m = new Map(p ?? new Map<number,EditableBlock>()); m.delete(slot); return m; });
-  }, []);
+  }, [hspDsp2, sendAgenda]);
 
   const handleChainEditBlock = useCallback((slotId: string, block: EditableBlock) => {
-    setChainPickerInfo({ slotId, block });
+    setSelectedSlotId(slotId);
   }, []);
+
+  const selectedBlock: EditableBlock | null = (() => {
+    if (!selectedSlotId) return null;
+    const [pfx, s] = selectedSlotId.split(":");
+    const slot = Number(s);
+    // an empty slot gets a placeholder so the model list can fill it
+    return (pfx === "d1" ? dsp1EditMap : dsp2EditMap)?.get(slot)
+      ?? { slot, dsp: pfx === "d1" ? 1 : 2, path: slot < 14 ? 0 : 1, model: "", name: "Empty slot", type: "", bypassed: false, fixed: false } as EditableBlock;
+  })();
+
+  // Locate the live device block (and its parameter list) behind the selected chain block.
+  const selectedLive = (() => {
+    if (!selectedSlotId || !selectedBlock) return null;
+    const slot = Number(selectedSlotId.split(":")[1]);
+    const chain = selectedBlock.dsp === 1 ? presetSignalChain : presetSignalChainB;
+    const catOf = (e: { slotIdx: number; block: unknown }) => {
+      const m = ((e.block as Record<string, unknown>)["mdls"] as Array<Record<string, unknown>> | undefined)?.[0];
+      const numId = m?.["id__"] as number | undefined;
+      return modelCatalogIds[e.slotIdx + 1000] ?? (numId != null ? modelCatalogIds[numId] : undefined);
+    };
+    let entry = chain.find(e => e.slotIdx === slot && (selectedBlock.dsp === 1 || catOf(e) === selectedBlock.model));
+    if (!entry && selectedBlock.dsp === 2) entry = chain.find(e => catOf(e) === selectedBlock.model);
+    if (!entry) return null;
+    const mdls = (entry.block as Record<string, unknown>)["mdls"] as Array<Record<string, unknown>> | undefined;
+    const parm = mdls?.[0]?.["parm"] as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(parm)) return null;
+    // only meaningful while the block still has its original model
+    const orig = (selectedBlock.dsp === 1 ? origDsp1Map : origDsp2Map).get(slot);
+    if (orig && orig.model !== selectedBlock.model) return null;
+    return { flow: selectedBlock.dsp - 1, slot: entry.slotIdx, parm };
+  })();
+
+  const selectedParams: ParamValue[] | null = selectedLive
+    ? selectedLive.parm
+        .filter(p => typeof p["pid_"] === "number" && (p["pid_"] as number) < 100)
+        .map(p => ({ pid: p["pid_"] as number, value: p["valu"] as number | boolean | string }))
+    : null;
+
+  const paramSeq = useRef(1000);
+  const sendParam = useCallback((pid: number, value: number, ty?: string) => {
+    if (!selectedLive) return;
+    fetch("/api/stadium/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, port: "2002", address: "/ParamValueSet", typeTags: ty === "b" ? (value ? "iiiiiTi" : "iiiiiFi") : ty === "i" ? "iiiiiii" : "iiiiifi", args: [paramSeq.current++, selectedLive.flow, selectedLive.slot, 0, pid, ty === "i" ? Math.round(value) : value, -1] }),
+    }).catch(() => {});
+  }, [ip, selectedLive?.flow, selectedLive?.slot]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // catalog id -> device numeric model id
+  const catalogToNumeric = useRef<Map<string, number> | null>(null);
+  const readEditBufferRef = useRef<() => void>(() => {});
+  const modelSeq = useRef(9000);
+  const replaceSelected = useCallback((model: string, name: string, type: string) => {
+    if (!selectedSlotId) return;
+    const [pfx, s] = selectedSlotId.split(":");
+    const slot = Number(s);
+    // Live swap on the Helix (DSP 2 only when slots come from the device itself)
+    if (!catalogToNumeric.current) {
+      const inv = new Map<string, number>();
+      for (const [k, v] of Object.entries(numericIdMap as Record<string, string>)) if (!inv.has(v)) inv.set(v, Number(k));
+      catalogToNumeric.current = inv;
+    }
+    const numId = catalogToNumeric.current.get(model);
+    if (numId != null && (pfx === "d1" || !hspDsp2)) {
+      fetch("/api/stadium/send", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, port: "2002", address: "/ModelSet", typeTags: "iiiii", args: [modelSeq.current++, pfx === "d1" ? 0 : 1, slot, 0, numId] }),
+      }).then(() => setTimeout(() => readEditBufferRef.current(), 700)).catch(() => {});
+      return;
+    }
+    const apply = (p: EditMap | null) => {
+      const m = new Map(p ?? new Map<number, EditableBlock>());
+      const cur = m.get(slot);
+      if (cur) m.set(slot, { ...cur, model, name, type, fixed: false });
+      else m.set(slot, { slot, dsp: pfx === "d1" ? 1 : 2, path: slot < 14 ? 0 : 1, model, name, type, bypassed: false, fixed: false } as EditableBlock);
+      return m;
+    };
+    if (pfx === "d1") setDsp1EditMap(apply); else setDsp2EditMap(apply);
+  }, [selectedSlotId, ip, hspDsp2]);
+
+  const bypassSeq = useRef(5000);
+  const toggleBlockBypass = useCallback((slotId: string) => {
+    const [pfx, sl] = slotId.split(":");
+    const slot = Number(sl);
+    const map = pfx === "d1" ? dsp1EditMap : dsp2EditMap;
+    const cur = map?.get(slot);
+    if (!cur) return;
+    const apply = (m0: EditMap | null) => {
+      const m = new Map(m0 ?? new Map<number, EditableBlock>());
+      const c = m.get(slot);
+      if (c) m.set(slot, { ...c, bypassed: !c.bypassed });
+      return m;
+    };
+    if (pfx === "d1") setDsp1EditMap(apply); else setDsp2EditMap(apply);
+    // DSP 1 blocks: switch the real block on the Helix (enable = 1 when it was bypassed)
+    // DSP 2 slots match the device only when they came from the device itself (no HSP file)
+    if (pfx === "d1" || !hspDsp2) {
+      fetch("/api/stadium/send", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, port: "2002", address: "/BlockEnableSet", typeTags: "iiii", args: [bypassSeq.current++, pfx === "d1" ? 0 : 1, slot, cur.bypassed ? 1 : 0] }),
+      }).catch(() => {});
+    }
+  }, [dsp1EditMap, dsp2EditMap, ip, hspDsp2]);
+
+  const toggleSelectedBypass = useCallback(() => {
+    if (selectedSlotId) toggleBlockBypass(selectedSlotId);
+  }, [selectedSlotId, toggleBlockBypass]);
 
   const handleChainModelSelect = useCallback((model: string, name: string, type: string) => {
     if (!chainPickerInfo) return;
@@ -1279,20 +1433,72 @@ export default function StadiumPage() {
 
   const pushChainToDevice = useCallback(async () => {
     if (!dsp1EditMap) return;
-    const changes: Array<{ slotIdx: number; dsp: 1 | 2; newCatalogId: string }> = [];
+    const changes: Array<{ slotIdx: number; dsp: 1 | 2; newCatalogId: string; currentCatalogId?: string }> = [];
     for (const [slot, block] of dsp1EditMap) {
       if (block.fixed || !block.model) continue;
       const orig = origDsp1Map.get(slot);
       if (!orig || orig.model !== block.model) {
-        changes.push({ slotIdx: slot, dsp: 1, newCatalogId: block.model });
+        changes.push({ slotIdx: slot, dsp: 1, newCatalogId: block.model, currentCatalogId: orig?.model });
       }
     }
     if (dsp2EditMap) {
+      // When hspDsp2 is active, dsp2EditMap keys are HSP slot numbers which may
+      // differ from the blob's actual slot IDs. Build a model-based mapping so
+      // patchModelIds receives the correct blob slot ID.
+      const normModel = (s: string) => s.replace(/(Stereo|Mono)(V\d+)?$/i, "").toLowerCase();
+      const hspToBlobSlot = new Map<number, number>();
+      if (hspDsp2 && presetSignalChainB.length > 0) {
+        // Phase 1: model-based matching (handles Stereo/Mono variants).
+        const hspByCatalog = new Map<string, number[]>();
+        for (const hb of hspDsp2) {
+          const key = normModel(hb.model);
+          const arr = hspByCatalog.get(key) ?? [];
+          arr.push(hb.slot);
+          hspByCatalog.set(key, arr);
+        }
+        for (const arr of hspByCatalog.values()) arr.sort((a, b) => a - b);
+        const matchCount = new Map<string, number>();
+        const blobSorted = [...presetSignalChainB].sort((a, b) => a.slotIdx - b.slotIdx);
+        for (const { slotIdx, block } of blobSorted) {
+          const mdls = (block as Record<string, unknown>)["mdls"] as Array<Record<string, unknown>> | undefined;
+          const numId = Array.isArray(mdls) && mdls.length > 0 ? (mdls[0]["id__"] as number) : null;
+          if (!numId) continue;
+          const catalogId = modelCatalogIds[numId];
+          if (!catalogId) continue;
+          const key = normModel(catalogId);
+          const hspSlots = hspByCatalog.get(key);
+          if (!hspSlots) continue;
+          const n = matchCount.get(key) ?? 0;
+          if (n < hspSlots.length) {
+            hspToBlobSlot.set(hspSlots[n], slotIdx);
+            matchCount.set(key, n + 1);
+          }
+        }
+        // Phase 2: positional fallback for HSP slots whose model isn't in the catalog.
+        // Sort unmatched slots from each side and pair them in order.
+        const matchedBlobSlots = new Set(hspToBlobSlot.values());
+        const unmatchedHsp = hspDsp2
+          .filter(hb => !hspToBlobSlot.has(hb.slot) && hb.type !== "input" && hb.type !== "output")
+          .map(hb => hb.slot)
+          .sort((a, b) => a - b);
+        const unmatchedBlob = blobSorted
+          .filter(({ slotIdx, block }) => {
+            if (matchedBlobSlots.has(slotIdx)) return false;
+            const typeRaw = (block as Record<string, unknown>)["type"];
+            const typeStr = typeof typeRaw === "string" ? typeRaw.toLowerCase() : "";
+            return typeStr !== "input" && typeStr !== "output";
+          })
+          .map(({ slotIdx }) => slotIdx);
+        unmatchedHsp.forEach((hspSlot, i) => {
+          if (i < unmatchedBlob.length) hspToBlobSlot.set(hspSlot, unmatchedBlob[i]);
+        });
+      }
       for (const [slot, block] of dsp2EditMap) {
         if (block.fixed || !block.model) continue;
         const orig = origDsp2Map.get(slot);
         if (!orig || orig.model !== block.model) {
-          changes.push({ slotIdx: slot, dsp: 2, newCatalogId: block.model });
+          const blobSlot = hspToBlobSlot.size > 0 ? (hspToBlobSlot.get(slot) ?? slot) : slot;
+          changes.push({ slotIdx: blobSlot, dsp: 2, newCatalogId: block.model, currentCatalogId: orig?.model });
         }
       }
     }
@@ -1303,7 +1509,7 @@ export default function StadiumPage() {
       const res = await fetch("/api/stadium/editbuffer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ip, changes }),
+        body: JSON.stringify({ ip, changes, hspDsp2: hspDsp2 ?? null, presetName: devicePresetName || null }),
       });
       const j = await res.json() as { ok: boolean; blobBytes?: number; patchLog?: unknown; error?: string };
       if (j.ok) {
@@ -1319,7 +1525,7 @@ export default function StadiumPage() {
       setPushingChain(false);
       setTimeout(() => setChainPushStatus(""), 4000);
     }
-  }, [dsp1EditMap, dsp2EditMap, origDsp1Map, origDsp2Map, ip]);
+  }, [dsp1EditMap, dsp2EditMap, origDsp1Map, origDsp2Map, ip, hspDsp2, presetSignalChainB, modelCatalogIds, devicePresetName]);
 
   const saveAsNewPreset = useCallback(async (name: string) => {
     if (!name.trim()) return;
@@ -1532,14 +1738,60 @@ export default function StadiumPage() {
     await readEditBuffer();
   }, [loadPresetByCid, readEditBuffer, reqIdInput]);
 
+  // Re-read each block's on/off state (it differs per snapshot) and update the chain view.
+  const hspDsp2Ref = useRef(hspDsp2);
+  useEffect(() => { hspDsp2Ref.current = hspDsp2; }, [hspDsp2]);
+  const refreshBypass = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/stadium/editbuffer?ip=${encodeURIComponent(ip)}`);
+      const j = await r.json() as { data?: { sfg_?: { flow?: Array<{ blks?: unknown[] }> }; flow?: Array<{ blks?: unknown[] }> } };
+      const flow = j?.data?.sfg_?.flow ?? j?.data?.flow;
+      const blks = flow?.[0]?.blks;
+      if (!Array.isArray(blks)) return;
+      const readEnabled = (arr: unknown[] | undefined) => {
+        const out = new Map<number, boolean>();
+        if (!Array.isArray(arr)) return out;
+        for (let i = 0; i + 1 < arr.length; i += 2) {
+          const b = arr[i + 1] as { enbl?: number | boolean } | null;
+          if (b && typeof b === "object") out.set(Number(arr[i]), b.enbl === 1 || b.enbl === true);
+        }
+        return out;
+      };
+      const enabled = readEnabled(blks);
+      if (!hspDsp2Ref.current) {
+        const en2 = readEnabled(flow?.[1]?.blks);
+        setDsp2EditMap(prev => {
+          if (!prev) return prev;
+          const m = new Map(prev); let changed = false;
+          for (const [slot, blk] of m) { const e = en2.get(slot); if (e !== undefined && blk.bypassed === e) { m.set(slot, { ...blk, bypassed: !e }); changed = true; } }
+          return changed ? m : prev;
+        });
+      }
+      setDsp1EditMap(prev => {
+        if (!prev) return prev;
+        const m = new Map(prev);
+        let changed = false;
+        for (const [slot, blk] of m) {
+          const e = enabled.get(slot);
+          if (e !== undefined && blk.bypassed === e) { m.set(slot, { ...blk, bypassed: !e }); changed = true; }
+        }
+        return changed ? m : prev;
+      });
+    } catch { /* ignore */ }
+  }, [ip]);
+  useEffect(() => { refreshBypassRef.current = refreshBypass; }, [refreshBypass]);
+  useEffect(() => { readEditBufferRef.current = readEditBuffer; }, [readEditBuffer]);
+
+  const snapSeq = useRef(7000);
   const setSnapshotOnDevice = useCallback(async (index: number) => {
     setSnapshotIdx(index);
     await fetch("/api/stadium/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ip, port: "2002", address: "/setSnapshot", typeTags: "ii", args: [parseInt(reqIdInput, 10), index] }),
+      body: JSON.stringify({ ip, port: "2002", address: "/activateSnapshot", typeTags: "ii", args: [snapSeq.current++, index] }),
     });
-  }, [ip, reqIdInput]);
+    setTimeout(() => refreshBypassRef.current(), 600);
+  }, [ip]);
 
   // Command center is now self-contained in the CommandCenter component.
 
@@ -1744,6 +1996,23 @@ export default function StadiumPage() {
   useEffect(() => () => { esRef.current?.close(); }, []);
   useEffect(() => { browserPresetsRef.current = browserPresets; }, [browserPresets]);
   useEffect(() => { if (status === "live") fetchDeviceStatus(); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (status !== "live") return;
+    let cancelled = false;
+    (async () => {
+      setBrowserTab("setlists");
+      setBrowserCidStack([]);
+      await fetchBrowserPresets("setlists");
+      if (cancelled) return;
+      const lists = browserPresetsRef.current;
+      const pick = lists.find((x) => /user/i.test(x.name)) ?? lists[0];
+      if (pick) {
+        setBrowserCidStack([{ cid: pick.cid, label: pick.name }]);
+        await fetchBrowserPresets("setlists", pick.cid);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const statusColor =
     status === "live"
@@ -1772,20 +2041,205 @@ export default function StadiumPage() {
       >
         <h1
           className="text-sm font-mono tracking-widest"
-          style={{ color: "#ff6b1a" }}
+          style={{ color: "var(--forge-ember)" }}
         >
           STADIUM MONITOR
         </h1>
         <Link
           href="/forge"
           className="text-xs font-mono tracking-widest px-3 py-1.5 rounded transition-colors"
-          style={{ color: "var(--forge-ember, #ff6b1a)", border: "1px solid rgba(255,107,26,0.35)" }}
+          style={{ color: "var(--forge-ember, var(--forge-ember))", border: "1px solid color-mix(in srgb, var(--forge-ember) 35%, transparent)" }}
         >
           ← FORGE
         </Link>
       </header>
 
-      <main className="flex-1 flex flex-col gap-4 p-6">
+      <div className="flex flex-1 min-h-0">
+      <aside
+        className="shrink-0 hidden md:block"
+        style={{ width: 320, overflow: "hidden", height: "calc(100vh - 57px)", position: "sticky", top: 0, borderRight: "1px solid var(--forge-border)" }}
+      >
+        <div
+          className="flex flex-col h-full"
+          style={{ background: "var(--forge-dark)" }}
+        >
+          {/* browser header + tabs */}
+          <div className="flex flex-wrap items-center border-b" style={{ borderColor: "color-mix(in srgb, var(--forge-ember) 20%, transparent)" }}>
+            <span
+              className="px-4 py-2.5 text-xs font-mono tracking-widest"
+              style={{ color: "var(--forge-ember,var(--forge-ember))", order: 1, flex: 1 }}
+            >
+              PRESETS
+            </span>
+            <div className="flex w-full" style={{ order: 3, borderTop: "1px solid var(--forge-border)" }}>
+              {(["factory", "user", "setlists"] as BrowserTab[]).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => { setBrowserTab(tab); setBrowserCidStack([]); fetchBrowserPresets(tab); }}
+                  className="flex-1 px-1 py-2 text-xs font-mono tracking-wider transition-colors"
+                  style={
+                    browserTab === tab
+                      ? {
+                          background: "color-mix(in srgb, var(--forge-ember) 22%, transparent)",
+                          borderBottom: "2px solid var(--forge-ember,var(--forge-ember))",
+                          color: "var(--forge-ember,var(--forge-ember))",
+                        }
+                      : {
+                          color: "rgba(255,255,255,0.35)",
+                          borderBottom: "2px solid transparent",
+                        }
+                  }
+                >
+                  {tab.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            {/* breadcrumb for drill-down */}
+            {browserCidStack.length > 0 && (
+              <div className="flex items-center gap-1 w-full px-4 py-1.5 text-xs font-mono overflow-hidden whitespace-nowrap" style={{ order: 4, borderTop: "1px solid var(--forge-border)" }}>
+                <button
+                  onClick={() => browserNavBack(0)}
+                  className="opacity-40 hover:opacity-80 transition-opacity"
+                  style={{ color: "var(--forge-ember,var(--forge-ember))" }}
+                >
+                  {browserTab.toUpperCase()}
+                </button>
+                {browserCidStack.map((crumb, ci) => (
+                  <span key={ci} className="flex items-center gap-1">
+                    <span className="opacity-25">/</span>
+                    <button
+                      onClick={() => browserNavBack(ci + 1)}
+                      className="transition-opacity"
+                      style={{
+                        color: ci === browserCidStack.length - 1 ? "var(--forge-ember,var(--forge-ember))" : undefined,
+                        opacity: ci === browserCidStack.length - 1 ? 1 : 0.5,
+                      }}
+                    >
+                      {crumb.label.slice(0, 20)}
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="px-3 flex items-center gap-2" style={{ order: 2 }}>
+              {browserPresets.length > 0 && (
+                <span className="text-xs font-mono opacity-40">{browserPresets.length} items</span>
+              )}
+              <button
+                onClick={() => browserCidStack.length > 0
+                  ? fetchBrowserPresets(browserTab, browserCidStack[browserCidStack.length - 1].cid)
+                  : fetchBrowserPresets(browserTab)
+                }
+                disabled={browserLoading}
+                className="px-3 py-1.5 text-xs font-mono tracking-widest rounded transition-colors"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  opacity: browserLoading ? 0.5 : 1,
+                }}
+              >
+                {browserLoading ? "LOADING…" : "FETCH"}
+              </button>
+            </div>
+          </div>
+
+          {/* search */}
+          <div className="px-3 py-2">
+            <input
+              value={browserSearch}
+              onChange={(e) => setBrowserSearch(e.target.value)}
+              placeholder="Search presets"
+              className="w-full px-3 py-2 text-sm outline-none"
+              style={{ background: "var(--forge-iron)", border: "1px solid var(--forge-border)", color: "var(--forge-text)", borderRadius: 999 }}
+            />
+          </div>
+          {/* browser body */}
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+            {browserError && !browserLoading && (
+              <div className="px-4 py-3 text-xs font-mono" style={{ color: "#f87171" }}>
+                {browserError}
+                {browserRaw && (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer opacity-50">raw msgpack</summary>
+                    <pre
+                      className="mt-1 text-xs overflow-x-auto"
+                      style={{ maxHeight: 160, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all", opacity: 0.6 }}
+                    >
+                      {browserRaw}
+                    </pre>
+                  </details>
+                )}
+              </div>
+            )}
+            {browserLoading && (
+              <div className="flex items-center justify-center h-24 text-xs font-mono opacity-40">
+                querying device…
+              </div>
+            )}
+            {!browserLoading && !browserError && browserPresets.length === 0 && (
+              <div className="flex items-center justify-center h-24 text-xs font-mono opacity-30">
+                click FETCH to load list
+              </div>
+            )}
+            {!browserLoading && browserPresets.length > 0 && (
+              <table className="w-full text-xs font-mono" style={{ borderCollapse: "collapse" }}>
+                <tbody>
+                  {browserPresets.map((p, i) => ({ p, i })).filter(({ p }) => !browserSearch || (p.name || "").toLowerCase().includes(browserSearch.toLowerCase())).map(({ p, i }) => {
+                    const isActive = p.cid === activeCid;
+                    return (
+                      <tr
+                        key={p.cid}
+                        style={{
+                          borderBottom: "1px solid rgba(255,255,255,0.04)",
+                          background: isActive ? "color-mix(in srgb, var(--forge-ember) 18%, transparent)" : i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.015)",
+                          cursor: "pointer",
+                          transition: "background 0.15s",
+                        }}
+                        onClick={() => browserTab === "setlists" && browserCidStack.length < 1 ? drillIntoBrowserEntry(p) : loadFromBrowser(p)}
+                      >
+                        <td
+                          className="px-3 py-1.5 text-right"
+                          style={{ color: "rgba(255,255,255,0.25)", width: 48, userSelect: "none" }}
+                        >
+                          {browserTab === "setlists" && browserCidStack.length < 1 ? "" : `${Math.floor(i / 4) + 1}${'ABCD'[i % 4]}`}
+                        </td>
+                        <td
+                          className="px-3 py-2"
+                          style={{ fontSize: 13, color: isActive ? "var(--forge-ember,var(--forge-ember))" : "inherit" }}
+                        >
+                          {p.name || <span style={{ opacity: 0.3 }}>(unnamed)</span>}
+                        </td>
+                        
+                        <td className="pr-3 text-right" style={{ width: 24, color: "var(--forge-faint)" }}>{browserTab === "setlists" && browserCidStack.length < 1 ? "›" : isActive ? "✓" : ""}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {/* show raw debug if extraction failed but raw exists */}
+            {!browserLoading && browserPresets.length === 0 && browserRaw && (
+              <details className="px-4 py-2">
+                <summary className="text-xs font-mono cursor-pointer opacity-40">raw decoded msgpack</summary>
+                <pre
+                  className="mt-1 text-xs font-mono overflow-x-auto"
+                  style={{
+                    maxHeight: 200,
+                    overflowY: "auto",
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-all",
+                    color: "#fbbf24",
+                    opacity: 0.7,
+                  }}
+                >
+                  {browserRaw}
+                </pre>
+              </details>
+            )}
+          </div>
+        </div>
+      </aside>
+      <main className="flex-1 min-w-0 flex flex-col gap-4 p-6">
         {/* connection bar */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
@@ -1823,9 +2277,9 @@ export default function StadiumPage() {
               onClick={connect}
               className="px-4 py-1.5 text-xs font-mono tracking-widest rounded transition-colors"
               style={{
-                background: "rgba(255,107,26,0.15)",
-                border: "1px solid rgba(255,107,26,0.5)",
-                color: "var(--forge-ember, #ff6b1a)",
+                background: "color-mix(in srgb, var(--forge-ember) 15%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--forge-ember) 50%, transparent)",
+                color: "var(--forge-ember, var(--forge-ember))",
               }}
             >
               CONNECT
@@ -1921,10 +2375,10 @@ export default function StadiumPage() {
         {/* device status + snapshot switcher */}
         <div
           className="flex flex-wrap items-center gap-3 px-4 py-2 rounded-xl"
-          style={{ background: "#0d0d16", border: "1px solid #1a1a28" }}
+          style={{ background: "var(--forge-black)", border: "1px solid var(--forge-steel)" }}
         >
           <span className="text-xs font-mono opacity-40 tracking-widest">DEVICE:</span>
-          <span className="text-xs font-mono" style={{ color: "var(--forge-ember,#ff6b1a)" }}>
+          <span className="text-xs font-mono" style={{ color: "var(--forge-ember,var(--forge-ember))" }}>
             {devicePresetName || (deviceCid !== null ? `CID ${deviceCid}` : "—")}
           </span>
           {deviceCid !== null && (
@@ -1947,8 +2401,8 @@ export default function StadiumPage() {
                     padding: snap ? "0 8px" : undefined,
                     width: snap ? undefined : 28,
                     ...(isActive
-                      ? { background: "rgba(255,107,26,0.25)", border: "1px solid #ff6b1a", color: "#ff6b1a", boxShadow: "0 0 10px rgba(255,107,26,0.3)" }
-                      : { background: "#111120", border: "1px solid #1e1e30", color: "rgba(255,255,255,0.4)" })
+                      ? { background: "color-mix(in srgb, var(--forge-ember) 25%, transparent)", border: "1px solid var(--forge-ember)", color: "var(--forge-ember)", boxShadow: "0 0 10px color-mix(in srgb, var(--forge-ember) 30%, transparent)" }
+                      : { background: "var(--forge-dark)", border: "1px solid var(--forge-iron)", color: "rgba(255,255,255,0.4)" })
                   }}
                 >
                   {label}
@@ -1972,7 +2426,7 @@ export default function StadiumPage() {
 
         {/* signal chain viewer — always visible when connected */}
         {status === "live" && (() => {
-          const LINE_COLOR = "#1e1e30";
+          const LINE_COLOR = "var(--forge-iron)";
           const LINE_W = 32;
           const BLK = 140; // block size
 
@@ -1989,7 +2443,7 @@ export default function StadiumPage() {
             const catalogId = modelId != null ? modelCatalogIds[modelId] : undefined;
             const defEntry = catalogId ? MODEL_DEFS[catalogId] : undefined;
             const imgFile = defEntry?.img ?? null;
-            const borderCol = isBypassed ? "#252535" : cat.border;
+            const borderCol = isBypassed ? "var(--forge-iron)" : cat.border;
             return (
               <div key={key} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flexShrink: 0 }}>
                 <div style={{
@@ -2008,7 +2462,7 @@ export default function StadiumPage() {
                   }
                 </div>
                 <span style={{
-                  fontSize: 11, fontFamily: "monospace", color: isBypassed ? "#2e2e42" : "rgba(255,255,255,0.85)",
+                  fontSize: 11, fontFamily: "monospace", color: isBypassed ? "var(--forge-metal)" : "rgba(255,255,255,0.85)",
                   textAlign: "center", lineHeight: 1.3, maxWidth: BLK, overflow: "hidden",
                   textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600,
                 }}>
@@ -2105,14 +2559,14 @@ export default function StadiumPage() {
           const hspTypeToCat = (type: string) => {
             switch (type) {
               case "amp": case "pre": return { border: "#e03030", bg: "#200808", abbr: "AMP" };
-              case "cab": return { border: "#b04820", bg: "#180c05", abbr: "CAB" };
-              case "dist": return { border: "#c06010", bg: "#180e03", abbr: "DIST" };
+              case "cab": return { border: "#8f4f1a", bg: "#180c05", abbr: "CAB" };
+              case "dist": return { border: "var(--forge-dim)", bg: "#180e03", abbr: "DIST" };
               case "delay": return { border: "#20c070", bg: "#061a0e", abbr: "DLY" };
               case "reverb": return { border: "#20a0c0", bg: "#061318", abbr: "REV" };
-              case "split": return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "SPL" };
-              case "join": return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "MRG" };
-              case "input": return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "IN" };
-              case "output": return { border: "#4a4a6a", bg: "#0e0e1a", abbr: "OUT" };
+              case "split": return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "SPL" };
+              case "join": return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "MRG" };
+              case "input": return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "IN" };
+              case "output": return { border: "var(--forge-faint)", bg: "var(--forge-dark)", abbr: "OUT" };
               default: return null;
             }
           };
@@ -2195,9 +2649,9 @@ export default function StadiumPage() {
           const totalBlocks = pathAReal.length + path1BFiltered.length + dsp2TopLen + dsp2BotLen;
 
           return (
-            <div className="flex flex-col rounded-xl overflow-hidden" style={{ background: "#000", border: "1px solid #1a1a28" }}>
+            <div className="flex flex-col rounded-xl overflow-hidden" style={{ background: "#000", border: "1px solid var(--forge-steel)" }}>
               {/* header */}
-              <div className="flex items-center gap-3 px-4 py-2 border-b" style={{ borderColor: "#111120" }}>
+              <div className="flex items-center gap-3 px-4 py-2 border-b" style={{ borderColor: "var(--forge-dark)" }}>
                 <span className="text-xs font-mono tracking-widest" style={{ color: "#3a3a58" }}>SIGNAL CHAIN</span>
                 {totalBlocks > 0 && (
                   <span className="text-xs font-mono" style={{ color: "#252538" }}>
@@ -2209,14 +2663,20 @@ export default function StadiumPage() {
                   disabled={readingBuffer}
                   className="px-4 py-1 text-xs font-mono font-bold rounded tracking-widest transition-all"
                   style={{
-                    background: readingBuffer ? "rgba(255,107,26,0.1)" : "rgba(255,107,26,0.22)",
-                    border: "1px solid rgba(255,107,26,0.6)",
-                    color: "#ff6b1a",
+                    background: readingBuffer ? "color-mix(in srgb, var(--forge-ember) 10%, transparent)" : "color-mix(in srgb, var(--forge-ember) 22%, transparent)",
+                    border: "1px solid color-mix(in srgb, var(--forge-ember) 60%, transparent)",
+                    color: "var(--forge-ember)",
                     opacity: readingBuffer ? 0.6 : 1,
                   }}
                 >
                   {readingBuffer ? "READING…" : "⟳ READ DEVICE"}
                 </button>
+                {(["undo", "redo"] as const).map(cmd => (
+                  <button key={cmd} onClick={() => sendHistory(cmd)} title={cmd === "undo" ? "Undo the last change on the Helix" : "Redo"}
+                    className="px-3 py-1 text-xs font-mono font-bold rounded tracking-widest"
+                    style={{ background: "transparent", border: "1px solid var(--forge-border)", color: "var(--forge-text)", cursor: "pointer" }}
+                  >{cmd === "undo" ? "↶ UNDO" : "↷ REDO"}</button>
+                ))}
                 {isDirty() && (
                   <span className="text-xs font-mono px-2 py-0.5 rounded" style={{ background: "rgba(255,215,0,0.12)", border: "1px solid rgba(255,215,0,0.35)", color: "#ffd700" }}>
                     ● UNSAVED CHANGES
@@ -2227,7 +2687,7 @@ export default function StadiumPage() {
                     onClick={pushChainToDevice}
                     disabled={pushingChain}
                     className="text-xs font-mono px-2 py-0.5 rounded"
-                    style={{ background: "rgba(255,107,26,0.18)", border: "1px solid rgba(255,107,26,0.5)", color: "#ff6b1a", opacity: pushingChain ? 0.5 : 1, cursor: pushingChain ? "default" : "pointer" }}
+                    style={{ background: "color-mix(in srgb, var(--forge-ember) 18%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 50%, transparent)", color: "var(--forge-ember)", opacity: pushingChain ? 0.5 : 1, cursor: pushingChain ? "default" : "pointer" }}
                   >{pushingChain ? "PUSHING…" : "PUSH TO DEVICE"}</button>
                 )}
                 {chainPushStatus && (
@@ -2257,7 +2717,7 @@ export default function StadiumPage() {
                       onChange={e => setSaveAsName(e.target.value)}
                       onKeyDown={e => { if (e.key === "Enter") saveAsNewPreset(saveAsName); if (e.key === "Escape") setShowSaveAs(false); }}
                       className="text-xs font-mono px-2 py-0.5 rounded"
-                      style={{ background: "#0e0e1a", border: "1px solid rgba(99,102,241,0.6)", color: "#e0e0ff", width: 180, outline: "none" }}
+                      style={{ background: "var(--forge-dark)", border: "1px solid rgba(99,102,241,0.6)", color: "#e0e0ff", width: 180, outline: "none" }}
                       autoFocus
                     />
                     <button
@@ -2288,8 +2748,8 @@ export default function StadiumPage() {
               </div>
 
               {/* paths */}
-              <div className="overflow-x-auto" style={{ scrollbarWidth: "thin", scrollbarColor: "#1e1e30 transparent" }}>
-                <div style={{ position: "relative", display: "inline-flex", flexDirection: "column", gap: 0, padding: "20px 24px", minWidth: "max-content" }}>
+              <div className="overflow-x-auto" style={{ scrollbarWidth: "thin", scrollbarColor: "var(--forge-iron) transparent" }}>
+                <div style={{ position: "relative", display: dsp1EditMap ? "block" : "inline-flex", flexDirection: "column", gap: 0, padding: "20px 24px", minWidth: dsp1EditMap ? 0 : "max-content" }}>
 
                   {dsp1EditMap ? (
                     <SignalChainEditor
@@ -2301,6 +2761,9 @@ export default function StadiumPage() {
                       onSwap={handleChainSwap}
                       onDelete={handleChainDelete}
                       onEditBlock={handleChainEditBlock}
+                      onSelectEmpty={setSelectedSlotId}
+                      onToggleBypass={toggleBlockBypass}
+                      selectedSlotId={selectedSlotId}
                     />
                   ) : (
                     <>
@@ -2309,7 +2772,7 @@ export default function StadiumPage() {
                       {hasDSP1Split && dsp1SplitSlot >= 0 && renderBridge(dsp1SplitSlot, dsp1JoinSlot)}
                       {hasDSP1Split && renderPathRow(path1BFiltered, 14)}
                       {pathAReal.length > 0 && hasDSP2 && (
-                        <div style={{ height: 1, background: "#1a1a28", margin: "16px 0", flexShrink: 0 }} />
+                        <div style={{ height: 1, background: "var(--forge-steel)", margin: "16px 0", flexShrink: 0 }} />
                       )}
                       {hasDSP2 && (hspTop && hspTop.length > 0
                         ? renderHspRow(hspTop)
@@ -2325,13 +2788,38 @@ export default function StadiumPage() {
 
                 </div>
               </div>
+
+              {selectedBlock && dsp1EditMap && (
+                <BlockInspector
+                  key={selectedSlotId + ':' + selectedBlock.model}
+                  block={selectedBlock}
+                  onParamChange={selectedParams ? sendParam : undefined}
+                  allModels={ALL_MODELS}
+                  params={selectedParams}
+                  names={(paramNames as Record<string, Record<string, string>>)[selectedBlock.model]}
+                  onReplace={replaceSelected}
+                  onToggleBypass={toggleSelectedBypass}
+                  onClose={() => setSelectedSlotId(null)}
+                />
+              )}
+              {dsp1EditMap && (
+                <FootswitchPanel
+                  ip={ip}
+                  refreshKey={presetSignalChain}
+                  onChanged={() => readEditBufferRef.current()}
+                  blockInfo={Object.fromEntries([
+                    ...[...dsp1EditMap].map(([sl, b]) => [`0:${sl}`, { name: b.name, color: ledColorOf(b.model) }]),
+                    ...[...(dsp2EditMap ?? new Map<number, EditableBlock>())].map(([sl, b]) => [`1:${sl}`, { name: b.name, color: ledColorOf(b.model) }]),
+                  ])}
+                />
+              )}
             </div>
           );
         })()}
 
         {/* stomp debug — only when extraction finds nothing */}
         {stompDebug && stompDebug.stompCount === 0 && (
-          <div className="px-3 py-2 rounded text-xs font-mono break-all" style={{ background: "#0e0e1a", border: "1px solid #2a1a1a", color: "#ff6b1a" }}>
+          <div className="px-3 py-2 rounded text-xs font-mono break-all" style={{ background: "var(--forge-dark)", border: "1px solid #2a1a1a", color: "var(--forge-ember)" }}>
             STOMP DEBUG — 0 sources found · blob keys: {stompDebug.topKeys.join(" · ")}
             {stompDebug.sampleSource && <span> · sample: {JSON.stringify(stompDebug.sampleSource)}</span>}
           </div>
@@ -2417,9 +2905,9 @@ export default function StadiumPage() {
         {/* load preset by CID */}
         <div
           className="flex flex-wrap items-center gap-3 px-4 py-3 rounded"
-          style={{ background: "rgba(255,107,26,0.06)", border: "1px solid rgba(255,107,26,0.25)" }}
+          style={{ background: "color-mix(in srgb, var(--forge-ember) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 25%, transparent)" }}
         >
-          <span className="text-xs font-mono tracking-widest" style={{ color: "var(--forge-ember,#ff6b1a)" }}>LOAD PRESET:</span>
+          <span className="text-xs font-mono tracking-widest" style={{ color: "var(--forge-ember,var(--forge-ember))" }}>LOAD PRESET:</span>
           <div className="flex items-center gap-1.5">
             <label className="text-xs opacity-50 font-mono">REQ ID</label>
             <input
@@ -2441,7 +2929,7 @@ export default function StadiumPage() {
           <button
             onClick={() => loadPresetByCid(parseInt(cidInput, 10), parseInt(reqIdInput, 10))}
             className="px-3 py-1 text-xs font-mono tracking-widest rounded"
-            style={{ background: "rgba(255,107,26,0.2)", border: "1px solid rgba(255,107,26,0.6)", color: "var(--forge-ember,#ff6b1a)" }}
+            style={{ background: "color-mix(in srgb, var(--forge-ember) 20%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 60%, transparent)", color: "var(--forge-ember,var(--forge-ember))" }}
           >
             SEND /LoadPresetWithCID
           </button>
@@ -2461,204 +2949,6 @@ export default function StadiumPage() {
               {loadStatus}
             </span>
           )}
-        </div>
-
-        {/* preset browser */}
-        <div
-          className="flex flex-col rounded-xl"
-          style={{ border: "1px solid #221810", background: "#0d0b0a" }}
-        >
-          {/* browser header + tabs */}
-          <div className="flex items-center gap-0 border-b" style={{ borderColor: "rgba(255,107,26,0.2)" }}>
-            <span
-              className="px-4 py-2 text-xs font-mono tracking-widest"
-              style={{ color: "var(--forge-ember,#ff6b1a)" }}
-            >
-              PRESET BROWSER
-            </span>
-            <div className="flex ml-2">
-              {(["factory", "user", "setlists"] as BrowserTab[]).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => { setBrowserTab(tab); setBrowserCidStack([]); fetchBrowserPresets(tab); }}
-                  className="px-4 py-2 text-xs font-mono tracking-widest transition-colors"
-                  style={
-                    browserTab === tab
-                      ? {
-                          background: "rgba(255,107,26,0.22)",
-                          borderBottom: "2px solid var(--forge-ember,#ff6b1a)",
-                          color: "var(--forge-ember,#ff6b1a)",
-                        }
-                      : {
-                          color: "rgba(255,255,255,0.35)",
-                          borderBottom: "2px solid transparent",
-                        }
-                  }
-                >
-                  {tab.toUpperCase()}
-                </button>
-              ))}
-            </div>
-            {/* breadcrumb for drill-down */}
-            {browserCidStack.length > 0 && (
-              <div className="flex items-center gap-1 ml-3 text-xs font-mono">
-                <button
-                  onClick={() => browserNavBack(0)}
-                  className="opacity-40 hover:opacity-80 transition-opacity"
-                  style={{ color: "var(--forge-ember,#ff6b1a)" }}
-                >
-                  {browserTab.toUpperCase()}
-                </button>
-                {browserCidStack.map((crumb, ci) => (
-                  <span key={ci} className="flex items-center gap-1">
-                    <span className="opacity-25">/</span>
-                    <button
-                      onClick={() => browserNavBack(ci + 1)}
-                      className="transition-opacity"
-                      style={{
-                        color: ci === browserCidStack.length - 1 ? "var(--forge-ember,#ff6b1a)" : undefined,
-                        opacity: ci === browserCidStack.length - 1 ? 1 : 0.5,
-                      }}
-                    >
-                      {crumb.label.slice(0, 20)}
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="ml-auto px-4 flex items-center gap-3">
-              {browserPresets.length > 0 && (
-                <span className="text-xs font-mono opacity-40">{browserPresets.length} items</span>
-              )}
-              <button
-                onClick={() => browserCidStack.length > 0
-                  ? fetchBrowserPresets(browserTab, browserCidStack[browserCidStack.length - 1].cid)
-                  : fetchBrowserPresets(browserTab)
-                }
-                disabled={browserLoading}
-                className="px-3 py-1.5 text-xs font-mono tracking-widest rounded transition-colors"
-                style={{
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.14)",
-                  opacity: browserLoading ? 0.5 : 1,
-                }}
-              >
-                {browserLoading ? "LOADING…" : "FETCH"}
-              </button>
-            </div>
-          </div>
-
-          {/* browser body */}
-          <div style={{ minHeight: 120, maxHeight: 280, overflowY: "auto" }}>
-            {browserError && !browserLoading && (
-              <div className="px-4 py-3 text-xs font-mono" style={{ color: "#f87171" }}>
-                {browserError}
-                {browserRaw && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer opacity-50">raw msgpack</summary>
-                    <pre
-                      className="mt-1 text-xs overflow-x-auto"
-                      style={{ maxHeight: 160, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all", opacity: 0.6 }}
-                    >
-                      {browserRaw}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            )}
-            {browserLoading && (
-              <div className="flex items-center justify-center h-24 text-xs font-mono opacity-40">
-                querying device…
-              </div>
-            )}
-            {!browserLoading && !browserError && browserPresets.length === 0 && (
-              <div className="flex items-center justify-center h-24 text-xs font-mono opacity-30">
-                click FETCH to load list
-              </div>
-            )}
-            {!browserLoading && browserPresets.length > 0 && (
-              <table className="w-full text-xs font-mono" style={{ borderCollapse: "collapse" }}>
-                <tbody>
-                  {browserPresets.map((p, i) => {
-                    const isActive = p.cid === activeCid;
-                    return (
-                      <tr
-                        key={p.cid}
-                        style={{
-                          borderBottom: "1px solid rgba(255,255,255,0.04)",
-                          background: isActive ? "rgba(255,107,26,0.18)" : i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.015)",
-                          cursor: "pointer",
-                          transition: "background 0.15s",
-                        }}
-                        onClick={() => browserTab === "setlists" && browserCidStack.length < 1 ? drillIntoBrowserEntry(p) : loadFromBrowser(p)}
-                      >
-                        <td
-                          className="px-3 py-1.5 text-right"
-                          style={{ color: "rgba(255,255,255,0.25)", width: 48, userSelect: "none" }}
-                        >
-                          {i + 1}
-                        </td>
-                        <td
-                          className="px-3 py-1.5"
-                          style={{ color: isActive ? "var(--forge-ember,#ff6b1a)" : "inherit" }}
-                        >
-                          {p.name || <span style={{ opacity: 0.3 }}>(unnamed)</span>}
-                        </td>
-                        <td
-                          className="px-3 py-1.5 text-right"
-                          style={{ color: "rgba(255,255,255,0.2)", width: 60 }}
-                        >
-                          {p.cid}
-                        </td>
-                        <td className="px-3 py-1.5 text-right" style={{ width: 80 }}>
-                          {browserTab === "setlists" && browserCidStack.length < 1 ? (
-                            <button
-                              className="px-2 py-0.5 rounded text-xs font-mono"
-                              style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.15)" }}
-                              onClick={(e) => { e.stopPropagation(); drillIntoBrowserEntry(p); }}
-                            >
-                              OPEN →
-                            </button>
-                          ) : (
-                            <button
-                              className="px-2 py-0.5 rounded text-xs font-mono"
-                              style={
-                                isActive
-                                  ? { background: "rgba(255,107,26,0.4)", border: "1px solid rgba(255,107,26,0.7)", color: "var(--forge-ember,#ff6b1a)" }
-                                  : { background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.15)" }
-                              }
-                              onClick={(e) => { e.stopPropagation(); loadFromBrowser(p); }}
-                            >
-                              {isActive ? "✓" : "LOAD"}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-            {/* show raw debug if extraction failed but raw exists */}
-            {!browserLoading && browserPresets.length === 0 && browserRaw && (
-              <details className="px-4 py-2">
-                <summary className="text-xs font-mono cursor-pointer opacity-40">raw decoded msgpack</summary>
-                <pre
-                  className="mt-1 text-xs font-mono overflow-x-auto"
-                  style={{
-                    maxHeight: 200,
-                    overflowY: "auto",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-all",
-                    color: "#fbbf24",
-                    opacity: 0.7,
-                  }}
-                >
-                  {browserRaw}
-                </pre>
-              </details>
-            )}
-          </div>
         </div>
 
         {/* command center */}
@@ -2884,7 +3174,17 @@ export default function StadiumPage() {
           )}
         </div>
 
-        {/* content grid */}
+        {/* debug: event log + DSP params, tucked away */}
+        <div>
+          <button
+            onClick={() => setShowDebug(v => !v)}
+            className="px-4 py-2 text-xs rounded-full"
+            style={{ background: "var(--forge-iron)", border: "1px solid var(--forge-border)", color: "var(--forge-muted)" }}
+          >
+            {showDebug ? "▾ Hide" : "▸ Show"} event log &amp; DSP params
+          </button>
+        </div>
+        {showDebug && (
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ minHeight: 0 }}>
           {/* param table */}
           <div
@@ -2923,13 +3223,13 @@ export default function StadiumPage() {
                           key={`${p.eid}:${p.mid}`}
                           style={{
                             borderBottom: "1px solid rgba(255,255,255,0.04)",
-                            background: fresh ? "rgba(255,107,26,0.08)" : undefined,
+                            background: fresh ? "color-mix(in srgb, var(--forge-ember) 8%, transparent)" : undefined,
                             transition: "background 0.6s",
                           }}
                         >
                           <td
                             className="px-4 py-1.5 font-mono align-top"
-                            style={{ color: "var(--forge-ember, #ff6b1a)", whiteSpace: "nowrap" }}
+                            style={{ color: "var(--forge-ember, var(--forge-ember))", whiteSpace: "nowrap" }}
                           >
                             {p.eid}:{p.mid}
                           </td>
@@ -2982,7 +3282,9 @@ export default function StadiumPage() {
             </div>
           </div>
         </div>
+        )}
       </main>
+      </div>
 
       {/* ── Block picker modal for signal chain editing ── */}
       {chainPickerInfo && (

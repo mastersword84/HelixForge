@@ -5126,5 +5126,117 @@
     "cat": "Wah/Filter",
     "abbr": "WAH",
     "img": "Model_Icon-Wah-Weeper.png"
+  },
+  {
+    "id": "Agoura_AmpBritSL100",
+    "name": "Brit SL100",
+    "short": "BrtSp100",
+    "cat": "Amp",
+    "abbr": "AMP",
+    "img": "Model_Icon_Amp_Guitar_Brit_SL100.png"
+  },
+  {
+    "id": "Agoura_AmpLine6Prosecutor",
+    "name": "Prosecutor",
+    "short": "Prsctr",
+    "cat": "Amp",
+    "abbr": "AMP",
+    "img": "Model_Icon_Amp_Guitar_L6Prosecutor.png"
+  },
+  {
+    "id": "Agoura_AmpOmegaGrano",
+    "name": "Omega Granophyre",
+    "short": "OmgGrano",
+    "cat": "Amp",
+    "abbr": "AMP",
+    "img": "Model_Icon_Amp_Guitar_Granophyre.png"
+  },
+  {
+    "id": "HD2_VibratoEssexVibeMono",
+    "name": "Essex Vibe",
+    "short": "EssexVb",
+    "cat": "Modulation",
+    "abbr": "MOD",
+    "img": "Model_Icon_Modulation_EssexVibe.png"
+  },
+  {
+    "id": "HD2_DistRockBoxBoostMono",
+    "name": "Rock Box Boost",
+    "short": "RckBxBst",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion-RockBoxBoost.png"
+  },
+  {
+    "id": "HD2_DistRockBoxMono",
+    "name": "Rock Box Dist",
+    "short": "RckBxDst",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion-RockBoxDistortion.png"
+  },
+  {
+    "id": "HD2_ChorusDimensionWMono",
+    "name": "Dimension W",
+    "short": "DimensnW",
+    "cat": "Modulation",
+    "abbr": "MOD",
+    "img": "Model_Icon_Modulation_Dimension_W.png"
+  },
+  {
+    "id": "HD2_DistMercatorMono",
+    "name": "Mercator Dist",
+    "short": "MrctrDst",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion-Mercator.png"
+  },
+  {
+    "id": "HD2_DistPortaBox424Mono",
+    "name": "PortaBox 424",
+    "short": "PrtBx424",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion_Portabox424.png"
+  },
+  {
+    "id": "Agoura_AmpGrammaticoLG",
+    "name": "Grammatico LG",
+    "short": "GrammaLG",
+    "cat": "Amp",
+    "abbr": "AMP",
+    "img": "Model_Icon_Amp_Guitar_GrammaticoLG.png"
+  },
+  {
+    "id": "HD2_CabMicIr_1x12SVTAVWithPan",
+    "name": "1x12 SVT AV",
+    "short": "1x12SVTA",
+    "cat": "Cab",
+    "abbr": "CAB",
+    "img": "Model_Icon_Cab_1x12_SVTAV.png"
+  },
+  {
+    "id": "HD2_CabMicIr_8x8VB-88WithPan",
+    "name": "8x8 VB-88",
+    "short": "8x8 VB88",
+    "cat": "Cab",
+    "abbr": "CAB",
+    "img": "Model_Icon_Cab_8x8_VB-88.png"
+  },
+  {
+    "id": "Agoura_DistBritViceroyMono",
+    "name": "Brit Viceroy",
+    "short": "BritVice",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion_BritViceroy.png"
+  },
+  {
+    "id": "HD2_DistReelDistortedMono",
+    "name": "Reel Distorted",
+    "short": "ReelDist",
+    "cat": "Distortion",
+    "abbr": "DIST",
+    "img": "Model_Icon_Distortion_ReelDistorted.png"
   }
 ]

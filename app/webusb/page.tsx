@@ -360,7 +360,7 @@ export default function WebUSBPage() {
                 color: "var(--forge-black)",
                 fontFamily: "Geist Mono, monospace",
                 opacity: busy ? 0.6 : 1,
-                boxShadow: busy ? "none" : "0 0 20px rgba(255,107,26,0.3)",
+                boxShadow: busy ? "none" : "0 0 20px color-mix(in srgb, var(--forge-ember) 30%, transparent)",
               }}
             >
               {busy ? "OPENING..." : "SELECT LINE 6 DEVICE"}
@@ -428,10 +428,10 @@ export default function WebUSBPage() {
                     style={{
                       background: ep.type === "bulk"
                         ? ep.direction === "out"
-                          ? "rgba(255,107,26,0.08)"
+                          ? "color-mix(in srgb, var(--forge-ember) 8%, transparent)"
                           : "rgba(74,240,255,0.08)"
                         : "var(--forge-iron)",
-                      border: `1px solid ${ep.type === "bulk" ? (ep.direction === "out" ? "rgba(255,107,26,0.25)" : "rgba(74,240,255,0.25)") : "var(--forge-border)"}`,
+                      border: `1px solid ${ep.type === "bulk" ? (ep.direction === "out" ? "color-mix(in srgb, var(--forge-ember) 25%, transparent)" : "rgba(74,240,255,0.25)") : "var(--forge-border)"}`,
                     }}
                   >
                     <span style={{ color: "var(--forge-faint)" }}>iface {ep.interfaceIndex}</span>
@@ -520,7 +520,7 @@ export default function WebUSBPage() {
                   fontFamily: "Geist Mono, monospace",
                   opacity: (busy || reading || deviceState.claimedInterface === null) ? 0.4 : 1,
                   cursor: (busy || reading || deviceState.claimedInterface === null) ? "not-allowed" : "pointer",
-                  boxShadow: (!busy && !reading && deviceState.claimedInterface !== null) ? "0 0 16px rgba(255,107,26,0.3)" : "none",
+                  boxShadow: (!busy && !reading && deviceState.claimedInterface !== null) ? "0 0 16px color-mix(in srgb, var(--forge-ember) 30%, transparent)" : "none",
                 }}
               >
                 {busy ? "SENDING..." : "SEND HANDSHAKE"}

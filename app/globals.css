@@ -7,30 +7,30 @@
 
 :root {
   /* Core palette */
-  --forge-black:    #080608;
-  --forge-dark:     #0f0d10;
-  --forge-steel:    #1a1720;
-  --forge-iron:     #252230;
-  --forge-metal:    #312e3f;
+  --forge-black:    #0a0d16;
+  --forge-dark:     #0d111b;
+  --forge-steel:    #131824;
+  --forge-iron:     #171d2b;
+  --forge-metal:    #252c3d;
 
   /* Text */
-  --forge-text:     #e8e4f0;
-  --forge-muted:    #7a7490;
-  --forge-faint:    #3d3a4a;
+  --forge-text:     #e9edf5;
+  --forge-muted:    #8a93a8;
+  --forge-faint:    #5b647a;
 
   /* Ember / molten accent */
-  --forge-ember:    #ff6b1a;
-  --forge-glow:     #ff9240;
-  --forge-hot:      #ffb347;
-  --forge-dim:      #c04a0a;
+  --forge-ember:    #d9822b;
+  --forge-glow:     #e8993f;
+  --forge-hot:     #f0b062;
+  --forge-dim:      #a8621f;
 
   /* Secondary accent — electric blue (arc weld) */
   --forge-arc:      #4af0ff;
   --forge-arc-dim:  #1a8090;
 
   /* Borders */
-  --forge-border:   #2a2635;
-  --forge-border-hot: #ff6b1a44;
+  --forge-border:   rgba(255,255,255,0.08);
+  --forge-border-hot: rgba(217,130,43,0.35);
 }
 
 @layer base {
@@ -45,17 +45,18 @@
   body {
     background-color: var(--forge-black);
     color: var(--forge-text);
-    font-family: "Geist", system-ui, sans-serif;
+    font-family: var(--font-geist), "Inter", system-ui, sans-serif;
     min-height: 100vh;
     /* Subtle noise texture */
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-size: 256px 256px;
-    background-blend-mode: overlay;
+    background-image:
+      radial-gradient(900px 500px at 12% -10%, rgba(255,107,26,0.12), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(74,240,255,0.06), transparent 60%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: "Geist Mono", monospace;
+    font-family: var(--font-geist), system-ui, sans-serif; font-weight: 600;
     letter-spacing: -0.02em;
   }
 
@@ -150,3 +151,70 @@
 .animate-ember    { animation: ember-pulse 3s ease-in-out infinite; }
 .animate-flicker  { animation: forge-flicker 8s ease-in-out infinite; }
 .animate-arc      { animation: arc-flicker 0.15s ease-in-out infinite; }
+
+/* ============================================================
+   SOFT LAYER — rounded, glassy, less blocky
+   (unlayered so it overrides Tailwind utilities)
+   ============================================================ */
+.rounded     { border-radius: 12px; }
+.rounded-lg  { border-radius: 16px; }
+.rounded-xl  { border-radius: 20px; }
+.rounded-2xl { border-radius: 28px; }
+button.rounded:not(.w-full):not(.flex-1), a.rounded { border-radius: 999px; }
+input, select, textarea { border-radius: 12px; transition: border-color .2s, box-shadow .2s; }
+input:focus, textarea:focus, select:focus {
+  box-shadow: 0 0 0 3px rgba(255,107,26,0.18);
+}
+button, a { transition: background-color .2s, border-color .2s, color .2s, box-shadow .2s, transform .15s, opacity .2s; }
+button:not(:disabled):active { transform: scale(0.98); }
+button:not(:disabled):hover, a.rounded:hover { box-shadow: 0 4px 18px rgba(255,107,26,0.12); }
+
+header {
+  background: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.rounded.p-1 { border-radius: 999px; } /* segmented tab bars */
+.rounded.border, .rounded-lg, .rounded-xl {
+  box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+}
+::-webkit-scrollbar-thumb { border-radius: 999px; }
+
+/* ---- Calm navy pass (flat, rounded, pill buttons) ---- */
+body { background-image: none; }
+.font-mono, [style*="monospace"] { font-family: var(--font-geist), system-ui, sans-serif !important; }
+.tracking-widest { letter-spacing: 0.04em; }
+.tracking-wider  { letter-spacing: 0.02em; }
+.rounded     { border-radius: 14px; }
+.rounded-lg  { border-radius: 18px; }
+.rounded-xl  { border-radius: 22px; }
+input, select, textarea { border-radius: 14px; }
+input:focus, textarea:focus, select:focus { box-shadow: none; outline: none; }
+button:not(:disabled):hover, a.rounded:hover { box-shadow: none; filter: brightness(1.12); }
+header { background: transparent; backdrop-filter: none; border-bottom: 1px solid var(--forge-border); }
+.rounded.border, .rounded-lg, .rounded-xl { box-shadow: none; }
+[style*="var(--forge-ember)"][class*="rounded"] { background-image: none; box-shadow: none; }
+[style*="border-radius: 7px"]  { border-radius: 12px !important; }
+[style*="border-radius: 18px"] { border-radius: 26px !important; }
+[style*="border-radius: 22px"] { border-radius: 30px !important; }
+.ember-glow, .arc-glow { box-shadow: none; }
+.ember-glow-text { text-shadow: none; }
+
+/* ============================================================
+   THEMES  (default = Navy & Bronze, defined in :root)
+   ============================================================ */
+html[data-theme="midnight"] { --forge-black:#0c0a18; --forge-dark:#110e20; --forge-steel:#181429; --forge-iron:#1f1a34; --forge-metal:#2f2850; --forge-text:#ece9fa; --forge-muted:#9a93bd; --forge-faint:#665f8a; --forge-ember:#9b7bff; --forge-glow:#b39bff; --forge-hot:#c9b8ff; --forge-dim:#6f4fd6; }
+html[data-theme="forest"]   { --forge-black:#08110e; --forge-dark:#0c1713; --forge-steel:#111f1a; --forge-iron:#162822; --forge-metal:#23403a; --forge-text:#e8f3ee; --forge-muted:#85a79a; --forge-faint:#587a6d; --forge-ember:#34c98a; --forge-glow:#5fdba5; --forge-hot:#8be8c0; --forge-dim:#1f9265; }
+html[data-theme="crimson"]  { --forge-black:#100a0c; --forge-dark:#160e11; --forge-steel:#1e1317; --forge-iron:#27191e; --forge-metal:#3d2830; --forge-text:#f4e9ec; --forge-muted:#ad8c95; --forge-faint:#7d5d67; --forge-ember:#e5484d; --forge-glow:#f06a6e; --forge-hot:#f79b9e; --forge-dim:#b02e33; }
+html[data-theme="arctic"]   { --forge-black:#080f14; --forge-dark:#0b1620; --forge-steel:#101f2b; --forge-iron:#152836; --forge-metal:#223d50; --forge-text:#e6f2f8; --forge-muted:#85a6b8; --forge-faint:#587a8d; --forge-ember:#2eb8e6; --forge-glow:#5cccf0; --forge-hot:#8ddcf6; --forge-dim:#1b86aa; }
+html[data-theme="graphite"] { --forge-black:#0d0d0e; --forge-dark:#131314; --forge-steel:#1a1a1c; --forge-iron:#212124; --forge-metal:#333337; --forge-text:#ececee; --forge-muted:#9a9aa2; --forge-faint:#6b6b73; --forge-ember:#e8e8ec; --forge-glow:#ffffff; --forge-hot:#ffffff; --forge-dim:#b4b4bc; }
+html[data-theme="graphite"] [style*="var(--forge-ember)"][class*="rounded"] { color: #0d0d0e !important; }
+html[data-theme="rose"]     { --forge-black:#120a10; --forge-dark:#180e16; --forge-steel:#20131d; --forge-iron:#291925; --forge-metal:#40283a; --forge-text:#f6eaf2; --forge-muted:#b08ca4; --forge-faint:#80607a; --forge-ember:#ec6bb0; --forge-glow:#f28cc4; --forge-hot:#f8b3d9; --forge-dim:#b9407f; }
+
+/* Stadium-style parameter slider: flat filled bar with a thin handle */
+input.hf-slider{-webkit-appearance:none;appearance:none;width:100%;height:30px;border-radius:5px;outline:none;margin:0;
+  --bg:color-mix(in srgb,var(--acc) 10%,var(--forge-black));--fill:color-mix(in srgb,var(--acc) 38%,var(--forge-black));--from:0%;
+  background:linear-gradient(to right,var(--bg) 0,var(--bg) min(var(--from),var(--pct)),var(--fill) min(var(--from),var(--pct)),var(--fill) max(var(--from),var(--pct)),var(--bg) max(var(--from),var(--pct)),var(--bg) 100%)}
+input.hf-slider::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:30px;border-radius:2px;background:var(--acc);border:none}
+input.hf-slider::-moz-range-thumb{width:5px;height:30px;border-radius:2px;background:var(--acc);border:none}
+input.hf-slider:disabled{opacity:.6}

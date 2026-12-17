@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Minimal OSC parser (big-endian, 4-byte aligned)
-function parseOSC(buf: Buffer): { address: string; args: unknown[] } | null {
+function parseOSC(buf: Buffer): { address: string; args: unknown[]; typeTags: string } | null {
   try {
     const addrNull = buf.indexOf(0, 0);
     if (addrNull < 0) return null;
@@ -34,7 +34,7 @@ function parseOSC(buf: Buffer): { address: string; args: unknown[] } | null {
         pos = (Math.floor(sNull / 4) + 1) * 4;
       }
     }
-    return { address, args };
+    return { address, args, typeTags };
   } catch {
     return null;
   }
@@ -76,6 +76,7 @@ async function subscribePort(
         port,
         topic: osc.address,
         data: {
+          tags: osc.typeTags,
           args: osc.args.map((a) => {
             if (!(a instanceof Buffer)) return a;
             const buf = a as Buffer;

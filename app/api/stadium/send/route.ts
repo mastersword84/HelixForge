@@ -24,6 +24,8 @@ function encodeOSC(address: string, typeTags: string, args: (number | string | B
       const b = Buffer.alloc(4); b.writeInt32BE(arg as number); argBufs.push(b);
     } else if (tag === "f") {
       const b = Buffer.alloc(4); b.writeFloatBE(arg as number); argBufs.push(b);
+    } else if (tag === "T" || tag === "F") {
+      /* OSC booleans carry no payload */
     } else if (tag === "s") {
       argBufs.push(encodeStr(arg as string));
     } else if (tag === "b") {
@@ -127,7 +129,7 @@ async function queryOnce(ip: string, port: string, osc: Buffer): Promise<Buffer 
 }
 
 export async function POST(req: NextRequest) {
-  type Arg = number | string;
+  type Arg = number | string | { hex: string };
   let ip: string, port: string, address: string, typeTags: string, args: Arg[];
   let waitReply: boolean;
   try {
@@ -147,7 +149,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const osc = encodeOSC(address, typeTags, args as (number | string | Buffer)[]);
+    const conv = args.map(a => (typeof a === "object" && a && "hex" in a ? Buffer.from(a.hex, "hex") : a)) as (number | string | Buffer)[];
+    const osc = encodeOSC(address, typeTags, conv);
     if (waitReply) {
       const replyBuf = await queryOnce(ip, port, osc);
       if (!replyBuf) {
@@ -164,6 +167,7 @@ export async function POST(req: NextRequest) {
       resetSender();
       throw sendErr;
     }
+    return Response.json({ ok: true, bytes: osc.length });
 
   } catch (err) {
     return Response.json({ ok: false, error: String(err) }, { status: 500 });

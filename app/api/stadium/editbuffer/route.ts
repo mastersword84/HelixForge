@@ -3,6 +3,42 @@ import * as zmq from "zeromq";
 import { decode, encode } from "@msgpack/msgpack";
 import { encodeIntKeys } from "@/lib/stadium/msgpack-int-keys";
 import numericIdMapRaw from "@/lib/helix-numeric-id-map.json";
+import { readFileSync, readdirSync } from "fs";
+import { join } from "path";
+
+const SAMPLES_DIR = join(process.cwd(), "samples");
+
+// Load DSP2 block topology from the matching .hsp file (same logic as resolve-models).
+function loadHspDsp2Server(presetName: string): Array<{ slot: number; model: string; type: string }> | null {
+  if (!presetName) return null;
+  try {
+    const files = readdirSync(SAMPLES_DIR).filter(f => f.endsWith(".hsp"));
+    const target = presetName.trim().toLowerCase();
+    const targetNorm = target.replace(/[_\s-]+/g, "");
+    const match = files.find(f => {
+      const n = f.replace(/\.hsp$/i, "").toLowerCase();
+      const nNorm = n.replace(/[_\s-]+/g, "");
+      return n === target || nNorm === targetNorm || targetNorm.startsWith(nNorm);
+    });
+    if (!match) return null;
+    const buf = readFileSync(join(SAMPLES_DIR, match));
+    const start = buf.indexOf(0x7b);
+    if (start < 0) return null;
+    const json = JSON.parse(buf.slice(start).toString("utf8")) as { preset?: { flow?: unknown[] } };
+    const flow = json?.preset?.flow;
+    if (!Array.isArray(flow) || flow.length < 2 || !flow[1]) return null;
+    const blocks: Array<{ slot: number; model: string; type: string }> = [];
+    for (const [key, blkObj] of Object.entries(flow[1] as Record<string, unknown>)) {
+      if (!key.match(/^b\d+$/) || !blkObj || typeof blkObj !== "object") continue;
+      const bk = blkObj as Record<string, unknown>;
+      const slots = bk["slot"] as Array<Record<string, unknown>> | undefined;
+      if (Array.isArray(slots) && slots.length > 0 && typeof slots[0]?.["model"] === "string") {
+        blocks.push({ slot: parseInt(key.slice(1), 10), model: slots[0]["model"] as string, type: (bk["type"] as string) ?? "" });
+      }
+    }
+    return blocks;
+  } catch { return null; }
+}
 
 // Reverse map: catalogId → first matching numericId
 const CATALOG_TO_NUMERIC: Record<string, number> = {};
@@ -356,11 +392,27 @@ function encodeSavePresetWithCID(reqId: number, cid: number): Buffer {
   return Buffer.concat([addrBuf, tagBuf, reqBuf, cidBuf, p3Buf, p4Buf]);
 }
 
+// /SavePresetWithCID ,iiiib — injects a blob directly into a preset slot.
+// The device recognises this 5-arg variant (probe confirmed; failure was cid=0).
+function encodeSavePresetWithBlob(reqId: number, cid: number, blobData: Buffer): Buffer {
+  const addrBuf = encodeStr("/SavePresetWithCID");
+  const tagBuf  = encodeStr(",iiiib");
+  const r  = Buffer.alloc(4); r.writeInt32BE(reqId);
+  const c  = Buffer.alloc(4); c.writeInt32BE(cid);
+  const p3 = Buffer.alloc(4); p3.writeInt32BE(1);
+  const p4 = Buffer.alloc(4); p4.writeInt32BE(6);
+  const lenBuf = Buffer.alloc(4); lenBuf.writeUInt32BE(blobData.length);
+  const padded = Buffer.alloc(padTo4(blobData.length)); blobData.copy(padded);
+  return Buffer.concat([addrBuf, tagBuf, r, c, p3, p4, lenBuf, padded]);
+}
+
+
 // Patch changed model IDs directly into the raw decoded msgpack object.
 // Works on the raw object (numeric string keys, Uint8Array values intact) to avoid
 // normalizeKeys nulling out binary fields. Mutates in place.
-interface BlockChange { slotIdx: number; dsp: 1 | 2; newCatalogId: string; }
-interface PatchLog { slotIdx: number; dsp: number; newCatalogId: string; newNumId: number | null; oldNumId: number | null; found: boolean; }
+interface BlockChange { slotIdx: number; dsp: 1 | 2; newCatalogId: string; currentCatalogId?: string; }
+type HspBlockRef = { slot: number; model: string; type: string };
+interface PatchLog { slotIdx: number; dsp: number; newCatalogId: string; currentCatalogId?: string; newNumId: number | null; oldNumId: number | null; found: boolean; actualSlotIds?: number[]; slotCorrected?: number; correctionNote?: string; }
 function patchModelIds(raw: unknown, changes: BlockChange[]): PatchLog[] {
   const log: PatchLog[] = [];
   if (!raw || typeof raw !== "object") return log;
@@ -368,15 +420,18 @@ function patchModelIds(raw: unknown, changes: BlockChange[]): PatchLog[] {
   if (!sfg || typeof sfg !== "object") return log;
   const flow = (sfg as Record<string, unknown>)[K_FLOW];
   if (!Array.isArray(flow)) return log;
-  for (const { slotIdx, dsp, newCatalogId } of changes) {
+  for (const { slotIdx, dsp, newCatalogId, currentCatalogId } of changes) {
     const newNumId = CATALOG_TO_NUMERIC[newCatalogId] ?? null;
-    const entry: PatchLog = { slotIdx, dsp, newCatalogId, newNumId, oldNumId: null, found: false };
+    const entry: PatchLog = { slotIdx, dsp, newCatalogId, currentCatalogId, newNumId, oldNumId: null, found: false };
     log.push(entry);
-    if (newNumId == null) continue;
     const dspObj = flow[dsp - 1];
     if (!dspObj || typeof dspObj !== "object") continue;
     const blks = (dspObj as Record<string, unknown>)[K_BLKS];
     if (!Array.isArray(blks)) continue;
+    // Collect all actual slot IDs present so the caller can see the real indices.
+    entry.actualSlotIds = [];
+    for (let i = 0; i + 1 < blks.length; i += 2) entry.actualSlotIds.push(Number(blks[i]));
+    if (newNumId == null) continue;
     for (let i = 0; i + 1 < blks.length; i += 2) {
       if (Number(blks[i]) === slotIdx) {
         const block = blks[i + 1] as Record<string, unknown>;
@@ -398,15 +453,17 @@ function patchModelIds(raw: unknown, changes: BlockChange[]): PatchLog[] {
 //         changes?: Array<{slotIdx, dsp, newCatalogId}> (patch specific blocks) }
 
 export async function POST(req: NextRequest) {
-  let ip: string, rawBlob: string | undefined, data: unknown | undefined, changes: BlockChange[] | undefined, action: string | undefined, name: string | undefined;
+  let ip: string, rawBlob: string | undefined, data: unknown | undefined, changes: BlockChange[] | undefined, action: string | undefined, name: string | undefined, hspDsp2: HspBlockRef[] | undefined, clientPresetName: string | undefined;
   try {
-    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown; changes?: BlockChange[]; action?: string; name?: string };
-    ip      = body.ip     ?? "192.168.0.117";
-    rawBlob = body.rawBlob;
-    data    = body.data;
-    changes = body.changes;
-    action  = body.action;
-    name    = body.name;
+    const body = await req.json() as { ip?: string; rawBlob?: string; data?: unknown; changes?: BlockChange[]; action?: string; name?: string; hspDsp2?: HspBlockRef[]; presetName?: string };
+    ip               = body.ip         ?? "192.168.0.117";
+    rawBlob          = body.rawBlob;
+    data             = body.data;
+    changes          = body.changes;
+    action           = body.action;
+    name             = body.name;
+    hspDsp2          = body.hspDsp2;
+    clientPresetName = body.presetName || undefined;
   } catch {
     return Response.json({ ok: false, error: "bad JSON" }, { status: 400 });
   }
@@ -437,16 +494,16 @@ export async function POST(req: NextRequest) {
     const mp = Buffer.from(encodeIntKeys(denorm));
     blob = Buffer.concat([prefix, mp]);
   } else if (changes && changes.length > 0) {
-    // Read live blob, patch changed model IDs, save to a new slot, then load it.
-    // (EditBufferStateSet is not supported by the device; save+load is the working path.)
+    // Read live blob, patch changed model IDs, overwrite the same preset CID in place.
     const readOsc = encodeOSCi("/EditBufferStateGet", 1);
     let prefix = Buffer.alloc(8);
     let rawDecoded: unknown;
-    let presetName: string | undefined;
+    let presetCid: number | undefined;
     try {
       const replyBuf = await queryOnce(ip, readOsc);
       if (!replyBuf) throw new Error("no reply from device");
       const osc = decodeOSC(replyBuf);
+      presetCid = osc?.args[1] as number | undefined;
       const bArg = osc?.args[2] as { _b64?: string } | undefined;
       if (!bArg?._b64) throw new Error("empty blob in reply");
       const bytes = Buffer.from(bArg._b64, "base64");
@@ -454,54 +511,132 @@ export async function POST(req: NextRequest) {
         try { rawDecoded = decode(bytes.slice(off)); prefix = bytes.slice(0, off); break; } catch { /* next */ }
       }
       if (rawDecoded === undefined) throw new Error("could not decode msgpack at any offset");
-      // Try to extract preset name from blob for the temp slot label.
-      try {
-        const norm = rawDecoded as Record<string, unknown>;
-        const meta = norm[String(0x6d657461)] as Record<string, unknown> | undefined; // "meta"
-        presetName = meta?.["name"] as string | undefined;
-      } catch { /* optional */ }
     } catch (err) {
       return Response.json({ ok: false, error: `read failed: ${String(err)}` }, { status: 500 });
     }
+    if (!presetCid || !Number.isInteger(presetCid) || presetCid <= 0) {
+      return Response.json({ ok: false, error: `invalid preset CID from device: ${presetCid}` }, { status: 500 });
+    }
     const patchLog = patchModelIds(rawDecoded, changes);
+
+    // Model-based fallback for found=false DSP2 entries.
+    // currentCatalogId (client sends original model before edit) is primary; HSP file is secondary.
+    const effectiveHspDsp2 = (clientPresetName ? loadHspDsp2Server(clientPresetName) : null) ?? hspDsp2 ?? null;
+    {
+      const sfg  = (rawDecoded as Record<string, unknown>)[K_SFG_];
+      const flow = (sfg as Record<string, unknown>)?.[K_FLOW];
+      const dsp2Blks = Array.isArray(flow) && flow.length >= 2
+        ? (flow[1] as Record<string, unknown>)?.[K_BLKS] as unknown[] | undefined
+        : undefined;
+      if (Array.isArray(dsp2Blks)) {
+        for (const entry of patchLog) {
+          if (entry.found || entry.dsp !== 2 || entry.newNumId === null) continue;
+          const lookupModel = entry.currentCatalogId
+            ?? effectiveHspDsp2?.find(hb => hb.slot === entry.slotIdx)?.model;
+          if (!lookupModel) { entry.correctionNote = `no model reference for slot ${entry.slotIdx}`; continue; }
+          const hspNumId = CATALOG_TO_NUMERIC[lookupModel]
+            ?? CATALOG_TO_NUMERIC[lookupModel.replace(/Stereo$/i, "Mono")]
+            ?? CATALOG_TO_NUMERIC[lookupModel.replace(/Mono$/i, "Stereo")];
+          if (!hspNumId) { entry.correctionNote = `model ${lookupModel} not in catalog`; continue; }
+          for (let i = 0; i + 1 < dsp2Blks.length; i += 2) {
+            const block = dsp2Blks[i + 1] as Record<string, unknown>;
+            const mdls  = block?.[K_MDLS] as Array<Record<string, unknown>> | undefined;
+            if (!Array.isArray(mdls) || mdls.length === 0) continue;
+            if (Number(mdls[0][K_ID__]) === hspNumId) {
+              entry.oldNumId       = hspNumId;
+              mdls[0][K_ID__]      = entry.newNumId;
+              entry.found          = true;
+              entry.slotCorrected  = Number(dsp2Blks[i]);
+              entry.correctionNote = `model-match: slot ${entry.slotIdx} → blob slot ${entry.slotCorrected}`;
+              break;
+            }
+          }
+          if (!entry.found) entry.correctionNote = `model numId ${hspNumId} not found in blob DSP2`;
+        }
+      }
+    }
+
+    // Collect blob DSP2 model IDs for diagnostics (before re-encoding).
+    const blobDsp2ModelIds: number[] = [];
+    try {
+      const sfgD = (rawDecoded as Record<string, unknown>)[K_SFG_];
+      const flowD = (sfgD as Record<string, unknown>)?.[K_FLOW];
+      const d2BlksD = Array.isArray(flowD) && flowD.length >= 2
+        ? (flowD[1] as Record<string, unknown>)?.[K_BLKS] as unknown[] | undefined : undefined;
+      if (Array.isArray(d2BlksD)) {
+        for (let i = 0; i + 1 < d2BlksD.length; i += 2) {
+          const m = ((d2BlksD[i + 1] as Record<string, unknown>)?.[K_MDLS] as Array<Record<string, unknown>> | undefined)?.[0];
+          if (m) blobDsp2ModelIds.push(Number(m[K_ID__]));
+        }
+      }
+    } catch { /* diagnostic only */ }
+
     blob = Buffer.concat([prefix, Buffer.from(encodeIntKeys(rawDecoded))]);
 
-    // CreateContent → get new CID.
-    let newCid: number;
+    // Device rejects blob injection to the active CID (-21). Workaround:
+    // 1. Inject patched blob into a temp CID.
+    // 2. Load the temp CID (edit buffer = patched preset).
+    // 3. Save the edit buffer back to the original presetCid (overwrites Nash Sesh / whoever in place).
+    // 4. Load original presetCid so device plays the patched version.
+
+    let tempCid: number;
     try {
-      const label = (presetName ?? "Forge Edit").slice(0, 32);
-      const createOsc = encodeCreateContent(2, label);
-      const replyBuf = await queryOnce(ip, createOsc);
-      if (!replyBuf) throw new Error("no reply from CreateContent");
-      const status = decodeOSC(replyBuf);
-      if (!status) throw new Error("could not decode CreateContent reply");
-      newCid = status.args[1] as number;
-      if (!Number.isInteger(newCid) || newCid <= 0) throw new Error(`unexpected CID: ${newCid}`);
+      const createOsc = encodeCreateContent(2, "~forge~");
+      const createReply = await queryOnce(ip, createOsc);
+      if (!createReply) throw new Error("no reply from CreateContent");
+      const createStatus = decodeOSC(createReply);
+      if (!createStatus) throw new Error("bad CreateContent reply");
+      tempCid = createStatus.args[1] as number;
+      if (!Number.isInteger(tempCid) || tempCid <= 0) throw new Error(`bad tempCid: ${tempCid}`);
     } catch (err) {
-      return Response.json({ ok: false, error: `CreateContent failed: ${String(err)}` }, { status: 500 });
+      return Response.json({ ok: false, error: `CreateContent failed: ${String(err)}`, patchLog, blobDsp2ModelIds, clientPresetName }, { status: 500 });
     }
 
-    // SavePresetWithCID → persist patched blob to the new slot.
+    let blobInjectOk = false;
+    let blobInjectReply: unknown = null;
     try {
-      const setOsc = encodeEditBufferSet(1, blob);
-      await queryOnce(ip, setOsc);  // push blob into edit buffer first (best-effort)
-    } catch { /* ignore — device may not support EditBufferStateSet */ }
-    try {
-      const saveOsc = encodeSavePresetWithCID(3, newCid);
-      await queryOnce(ip, saveOsc);
-    } catch (err) {
-      return Response.json({ ok: false, error: `SavePresetWithCID failed: ${String(err)}` }, { status: 500 });
+      const saveWithBlobOsc = encodeSavePresetWithBlob(3, tempCid, blob);
+      const replyBuf = await queryOnce(ip, saveWithBlobOsc);
+      const dec = replyBuf ? decodeOSC(replyBuf) : null;
+      blobInjectReply = dec;
+      blobInjectOk = dec?.address !== "/error";
+    } catch (e) {
+      blobInjectReply = String(e);
     }
 
-    // LoadPresetWithCID → make the device play the updated preset.
-    try {
-      const loadOsc = encodeOSCii("/LoadPresetWithCID", 4, newCid);
-      await queryOnce(ip, loadOsc);
-    } catch (err) {
-      return Response.json({ ok: false, error: `LoadPresetWithCID failed: ${String(err)}` }, { status: 500 });
+    if (!blobInjectOk) {
+      return Response.json({ ok: false, error: "blob inject to temp CID failed", blobInjectReply, tempCid, patchLog, blobDsp2ModelIds, clientPresetName }, { status: 500 });
     }
 
-    return Response.json({ ok: true, blobBytes: blob.length, newCid, patchLog });
+    // Load temp — this makes presetCid inactive so we can blob-inject to it.
+    try {
+      const loadTempOsc = encodeOSCii("/LoadPresetWithCID", 4, tempCid);
+      await queryOnce(ip, loadTempOsc);
+    } catch { /* best-effort — continue */ }
+
+    // Edit buffer now holds patched preset (loaded from tempCid above).
+    // Use 4-arg edit-buffer-save (same form as HX Edit) instead of blob injection.
+    // Direct blob injection to the original CID was rejected with -21 even after
+    // loading temp; SavePresetWithCID ,iiii saves the current edit buffer, not a blob.
+    let saveOrigOk = false;
+    let saveOrigReply: unknown = null;
+    try {
+      const saveOrigOsc = encodeSavePresetWithCID(5, presetCid);
+      const saveReply = await queryOnce(ip, saveOrigOsc);
+      const dec = saveReply ? decodeOSC(saveReply) : null;
+      saveOrigReply = dec;
+      saveOrigOk = dec?.address !== "/error";
+    } catch (e) {
+      saveOrigReply = String(e);
+    }
+
+    // Load original preset so the device plays the patched version.
+    try {
+      const loadOrigOsc = encodeOSCii("/LoadPresetWithCID", 6, presetCid);
+      await queryOnce(ip, loadOrigOsc);
+    } catch { /* best-effort */ }
+
+    return Response.json({ ok: true, blobBytes: blob.length, presetCid, tempCid, patchLog, blobInjectOk, blobInjectReply, saveOrigOk, saveOrigReply, blobDsp2ModelIds, clientPresetName });
   } else if (action === "saveAsNew") {
     // If there are pending edits, push them to the edit buffer first.
     if (changes && changes.length > 0) {

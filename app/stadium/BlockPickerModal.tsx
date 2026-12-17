@@ -29,7 +29,7 @@ const SHOW_CATS = [
 ];
 
 // Map catalog cat → block type string used in EditableBlock
-function catToType(cat: string): string {
+export function catToType(cat: string): string {
   switch (cat) {
     case 'Amp': case 'Preamp': return 'amp';
     case 'Cab': return 'cab';
@@ -80,7 +80,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
       <div style={{
         width: '100%', maxWidth: 860, maxHeight: '88vh',
         display: 'flex', flexDirection: 'column',
-        background: '#0d0d18', border: '1px solid #2a2a40',
+        background: 'var(--forge-black)', border: '1px solid var(--forge-metal)',
         borderRadius: 18, overflow: 'hidden',
         boxShadow: '0 24px 80px rgba(0,0,0,0.7)',
       }}>
@@ -89,7 +89,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '14px 20px', borderBottom: '1px solid #1a1a2a', flexShrink: 0,
         }}>
-          <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12, color: '#5a5a80', letterSpacing: '0.1em' }}>
+          <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12, color: 'var(--forge-muted)', letterSpacing: '0.1em' }}>
             SWAP BLOCK
           </span>
           <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
@@ -107,7 +107,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
         </div>
 
         {/* Search + category chips */}
-        <div style={{ padding: '12px 20px 10px', flexShrink: 0, borderBottom: '1px solid #141420' }}>
+        <div style={{ padding: '12px 20px 10px', flexShrink: 0, borderBottom: '1px solid var(--forge-dark)' }}>
           <input
             autoFocus
             type="text"
@@ -116,7 +116,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
             onChange={e => setSearch(e.target.value)}
             style={{
               width: '100%', padding: '8px 12px', borderRadius: 8,
-              background: '#141420', border: '1px solid #2a2a3a', color: '#fff',
+              background: 'var(--forge-dark)', border: '1px solid var(--forge-metal)', color: '#fff',
               fontFamily: 'monospace', fontSize: 12, outline: 'none',
               marginBottom: 10,
             }}
@@ -130,8 +130,8 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
                   padding: '3px 10px', borderRadius: 20, fontSize: 10,
                   fontFamily: 'monospace', fontWeight: 700, letterSpacing: '0.06em',
                   cursor: 'pointer', transition: 'all 0.1s',
-                  background: cat === c ? '#ff6b1a' : 'rgba(255,255,255,0.05)',
-                  border: `1px solid ${cat === c ? '#ff6b1a' : 'rgba(255,255,255,0.1)'}`,
+                  background: cat === c ? 'var(--forge-ember)' : 'rgba(255,255,255,0.05)',
+                  border: `1px solid ${cat === c ? 'var(--forge-ember)' : 'rgba(255,255,255,0.1)'}`,
                   color: cat === c ? '#fff' : 'rgba(255,255,255,0.5)',
                 }}
               >{c}</button>
@@ -143,7 +143,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
         <div style={{
           flex: 1, overflowY: 'auto', padding: '16px 20px',
           display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10,
-          scrollbarWidth: 'thin', scrollbarColor: '#2a2a40 transparent',
+          scrollbarWidth: 'thin', scrollbarColor: 'var(--forge-metal) transparent',
         }}>
           {filtered.length === 0 && (
             <div style={{
@@ -200,7 +200,7 @@ export function BlockPickerModal({ currentBlock, allModels, onSelect, onClose }:
 
         {/* Footer */}
         <div style={{
-          padding: '10px 20px', borderTop: '1px solid #141420', flexShrink: 0,
+          padding: '10px 20px', borderTop: '1px solid var(--forge-dark)', flexShrink: 0,
           display: 'flex', alignItems: 'center', gap: 8,
         }}>
           <span style={{ fontFamily: 'monospace', fontSize: 10, color: 'rgba(255,255,255,0.2)' }}>

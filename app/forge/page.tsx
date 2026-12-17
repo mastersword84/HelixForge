@@ -214,8 +214,8 @@ function ChainPill({ label, index, total }: { label: string; index: number; tota
   let bg = "var(--forge-iron)";
 
   if (isIo) { borderColor = "var(--forge-faint)"; textColor = "var(--forge-faint)"; bg = "var(--forge-dark)"; }
-  if (isAmp) { borderColor = "var(--forge-ember)"; textColor = "var(--forge-ember)"; bg = "rgba(255,107,26,0.12)"; }
-  if (isCab) { borderColor = "rgba(255,107,26,0.4)"; textColor = "var(--forge-glow)"; bg = "rgba(255,107,26,0.06)"; }
+  if (isAmp) { borderColor = "var(--forge-ember)"; textColor = "var(--forge-ember)"; bg = "color-mix(in srgb, var(--forge-ember) 12%, transparent)"; }
+  if (isCab) { borderColor = "color-mix(in srgb, var(--forge-ember) 40%, transparent)"; textColor = "var(--forge-glow)"; bg = "color-mix(in srgb, var(--forge-ember) 6%, transparent)"; }
 
   return (
     <div className="flex items-center">
@@ -328,7 +328,7 @@ function ForgingState({ status, mode, analysisResult }: {
 
   const accentColor = isAnalyzing ? "var(--forge-arc)" : "var(--forge-ember)";
   const borderColor = isAnalyzing ? "rgba(74,240,255,0.5)" : "var(--forge-ember)";
-  const bgColor     = isAnalyzing ? "rgba(74,240,255,0.08)" : "rgba(255,107,26,0.15)";
+  const bgColor     = isAnalyzing ? "rgba(74,240,255,0.08)" : "color-mix(in srgb, var(--forge-ember) 15%, transparent)";
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center p-12">
@@ -678,7 +678,7 @@ function ResultState({ result, onReset, libraryPresetId }: {
           <button
             onClick={() => downloadHsp(hsp, meta.name)}
             className="flex items-center justify-center gap-3 w-full py-4 rounded text-sm font-bold font-mono transition-all duration-200"
-            style={{ background: "var(--forge-ember)", color: "var(--forge-black)", boxShadow: "0 0 20px rgba(255,107,26,0.3)" }}
+            style={{ background: "var(--forge-ember)", color: "var(--forge-black)", boxShadow: "0 0 20px color-mix(in srgb, var(--forge-ember) 30%, transparent)" }}
             onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--forge-glow)"; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--forge-ember)"; }}
           >
@@ -1153,14 +1153,14 @@ export default function ForgePage() {
           <Link
             href="/stadium"
             className="text-xs font-mono tracking-widest px-3 py-1.5 rounded transition-colors"
-            style={{ color: "var(--forge-ember)", border: "1px solid rgba(255,107,26,0.35)" }}
+            style={{ color: "var(--forge-ember)", border: "1px solid color-mix(in srgb, var(--forge-ember) 35%, transparent)" }}
           >
             STADIUM →
           </Link>
           <Link
             href="/webusb"
             className="text-xs font-mono tracking-widest px-3 py-1.5 rounded transition-colors"
-            style={{ color: "var(--forge-ember)", border: "1px solid rgba(255,107,26,0.35)" }}
+            style={{ color: "var(--forge-ember)", border: "1px solid color-mix(in srgb, var(--forge-ember) 35%, transparent)" }}
           >
             WEBUSB →
           </Link>
@@ -1233,7 +1233,7 @@ export default function ForgePage() {
                       className="px-3 py-1.5 rounded text-xs transition-all duration-150"
                       style={{ background: "var(--forge-steel)", border: "1px solid var(--forge-border)", color: "var(--forge-muted)" }}
                       onMouseEnter={(e) => {
-                        (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,107,26,0.4)";
+                        (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in srgb, var(--forge-ember) 40%, transparent)";
                         (e.currentTarget as HTMLElement).style.color = "var(--forge-text)";
                       }}
                       onMouseLeave={(e) => {
@@ -1572,7 +1572,7 @@ export default function ForgePage() {
                 className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed transition-all duration-200 p-8 text-center min-h-44 cursor-pointer"
                 style={{
                   borderColor: isDragging ? "var(--forge-ember)" : "var(--forge-border)",
-                  background: isDragging ? "rgba(255,107,26,0.05)" : "var(--forge-iron)",
+                  background: isDragging ? "color-mix(in srgb, var(--forge-ember) 5%, transparent)" : "var(--forge-iron)",
                 }}
                 onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
                 onDragLeave={() => setIsDragging(false)}
@@ -1683,7 +1683,7 @@ export default function ForgePage() {
                 background: isActive ? "var(--forge-dim)" : canForge ? "var(--forge-ember)" : "var(--forge-iron)",
                 color: canForge ? "var(--forge-black)" : "var(--forge-faint)",
                 cursor: !canForge || isActive ? "not-allowed" : "pointer",
-                boxShadow: canForge && !isActive ? "0 0 20px rgba(255,107,26,0.25)" : "none",
+                boxShadow: canForge && !isActive ? "0 0 20px color-mix(in srgb, var(--forge-ember) 25%, transparent)" : "none",
               }}
               onMouseEnter={(e) => { if (canForge && !isActive) (e.currentTarget as HTMLElement).style.background = "var(--forge-glow)"; }}
               onMouseLeave={(e) => { if (canForge && !isActive) (e.currentTarget as HTMLElement).style.background = "var(--forge-ember)"; }}

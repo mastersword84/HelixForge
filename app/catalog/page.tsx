@@ -129,9 +129,9 @@ function PresetCard({ preset, onDelete }: { preset: Preset; onDelete: (id: strin
             <span
               className="px-2 py-0.5 rounded text-xs font-mono"
               style={{
-                background: isCover ? "rgba(255,107,26,0.12)" : "rgba(74,240,255,0.08)",
+                background: isCover ? "color-mix(in srgb, var(--forge-ember) 12%, transparent)" : "rgba(74,240,255,0.08)",
                 color: isCover ? "var(--forge-ember)" : "var(--forge-arc)",
-                border: `1px solid ${isCover ? "rgba(255,107,26,0.3)" : "rgba(74,240,255,0.2)"}`,
+                border: `1px solid ${isCover ? "color-mix(in srgb, var(--forge-ember) 30%, transparent)" : "rgba(74,240,255,0.2)"}`,
               }}
             >
               {isCover ? "COVER" : "DESCRIBE"}
@@ -172,8 +172,8 @@ function PresetCard({ preset, onDelete }: { preset: Preset; onDelete: (id: strin
                 const isCab = /cab|4x12|2x12|1x12|greenback|vintage|alnico/i.test(block);
                 const isIo  = i === 0 || i === preset.chain.length - 1;
                 const color = isAmp ? "var(--forge-ember)" : isCab ? "var(--forge-glow)" : isIo ? "var(--forge-faint)" : "var(--forge-muted)";
-                const bg    = isAmp ? "rgba(255,107,26,0.12)" : isCab ? "rgba(255,107,26,0.06)" : "transparent";
-                const border = isAmp ? "var(--forge-ember)" : isCab ? "rgba(255,107,26,0.4)" : "var(--forge-border)";
+                const bg    = isAmp ? "color-mix(in srgb, var(--forge-ember) 12%, transparent)" : isCab ? "color-mix(in srgb, var(--forge-ember) 6%, transparent)" : "transparent";
+                const border = isAmp ? "var(--forge-ember)" : isCab ? "color-mix(in srgb, var(--forge-ember) 40%, transparent)" : "var(--forge-border)";
                 return (
                   <div key={i} className="flex items-center">
                     <span className="px-2.5 py-1 rounded text-xs font-mono whitespace-nowrap"

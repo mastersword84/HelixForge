@@ -138,8 +138,8 @@ function HeroSection() {
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage: `
-            linear-gradient(rgba(255,107,26,0.06) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,107,26,0.06) 1px, transparent 1px)
+            linear-gradient(color-mix(in srgb, var(--forge-ember) 6%, transparent) 1px, transparent 1px),
+            linear-gradient(90deg, color-mix(in srgb, var(--forge-ember) 6%, transparent) 1px, transparent 1px)
           `,
           backgroundSize: "60px 60px",
         }}
@@ -150,7 +150,7 @@ function HeroSection() {
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            "radial-gradient(ellipse 70% 50% at 50% 60%, rgba(255,107,26,0.12) 0%, transparent 70%)",
+            "radial-gradient(ellipse 70% 50% at 50% 60%, color-mix(in srgb, var(--forge-ember) 12%, transparent) 0%, transparent 70%)",
         }}
       />
 
@@ -166,7 +166,7 @@ function HeroSection() {
         className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-mono mb-8"
         style={{
           border: "1px solid var(--forge-border-hot)",
-          background: "rgba(255,107,26,0.08)",
+          background: "color-mix(in srgb, var(--forge-ember) 8%, transparent)",
           color: "var(--forge-ember)",
         }}
       >
@@ -316,8 +316,8 @@ function HowItWorks() {
               className="relative p-8 rounded-lg steel-border group transition-all duration-300"
               style={{ background: "var(--forge-steel)" }}
               onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,107,26,0.4)";
-                (e.currentTarget as HTMLElement).style.boxShadow = "0 0 30px rgba(255,107,26,0.08)";
+                (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in srgb, var(--forge-ember) 40%, transparent)";
+                (e.currentTarget as HTMLElement).style.boxShadow = "0 0 30px color-mix(in srgb, var(--forge-ember) 8%, transparent)";
               }}
               onMouseLeave={(e) => {
                 (e.currentTarget as HTMLElement).style.borderColor = "var(--forge-border)";
@@ -487,7 +487,7 @@ function CtaBanner() {
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          background: "radial-gradient(ellipse 60% 60% at 50% 50%, rgba(255,107,26,0.1) 0%, transparent 70%)",
+          background: "radial-gradient(ellipse 60% 60% at 50% 50%, color-mix(in srgb, var(--forge-ember) 10%, transparent) 0%, transparent 70%)",
         }}
       />
       <div className="relative z-10 max-w-2xl mx-auto">

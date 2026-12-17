@@ -1,0 +1,100 @@
+{
+ "P35_InputInst1": {
+  "2": "Pad",
+  "3": "Trim",
+  "4": "noiseGate",
+  "5": "threshold",
+  "6": "decay"
+ },
+ "HD2_DistRatatouilleDistMono": {
+  "2": "Filter",
+  "3": "Level"
+ },
+ "HD2_DistPrizeDriveMono": {
+  "3": "Level",
+  "4": "Bass Cut",
+  "5": "Voltage"
+ },
+ "HD2_DelayTransistorTapeMono": {
+  "1": "Time",
+  "2": "Feedback",
+  "3": "WowFlutter",
+  "5": "Level",
+  "9": "Headroom",
+  "10": "SyncSelect1",
+  "11": "TempoSync1",
+  "12": "DryThru"
+ },
+ "HD2_TremoloHarmonicMono": {
+  "1": "Speed",
+  "2": "Intensity",
+  "3": "WaveShape",
+  "4": "DutyCycle",
+  "5": "BassFreq",
+  "6": "TrebFreq",
+  "7": "Level",
+  "8": "Mix",
+  "9": "SyncSelect1",
+  "10": "TempoSync1"
+ },
+ "HD2_Rotary145RotaryStereo": {
+  "2": "SlowSpeed",
+  "3": "FastSpeed",
+  "4": "RampTime",
+  "5": "Drive",
+  "6": "Blend",
+  "7": "Mix",
+  "8": "Level",
+  "9": "Headroom"
+ },
+ "VIC_DynPlateMono": {
+  "1": "Decay",
+  "3": "Damping",
+  "4": "MatrFreq",
+  "5": "VarDelayAmpl",
+  "6": "Mix",
+  "7": "BassFreq",
+  "8": "BassBoost",
+  "9": "LowCut",
+  "10": "HighCut"
+ },
+ "P35_OutputPath2A": {
+  "1": "pan",
+  "2": "gain"
+ },
+ "P35_InputNone": {
+  "1": "Trim",
+  "3": "noiseGate",
+  "4": "threshold",
+  "5": "decay"
+ },
+ "HD2_CabMicIr_2x12SilverBellWithPan": {
+  "1": "Mic",
+  "2": "Position",
+  "3": "Distance",
+  "10": "LowCut",
+  "11": "HighCut",
+  "13": "Pan"
+ },
+ "P35_OutputMatrix": {
+  "1": "pan",
+  "2": "gain"
+ },
+ "HD2_CabMicIr_2x12DoubleC12NWithPan": {
+  "1": "Mic",
+  "2": "Position",
+  "3": "Distance",
+  "10": "LowCut",
+  "11": "HighCut",
+  "13": "Pan"
+ },
+ "HD2_DistKinkyBoostMono": {
+  "2": "Bright",
+  "3": "Boost"
+ },
+ "P35_AppDSPJoin": {
+  "1": "A Pan",
+  "5": "B Polarity",
+  "6": "Level"
+ }
+}

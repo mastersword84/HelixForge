@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import numericIdMapRaw from "@/lib/helix-numeric-id-map.json";
 import modelDefsRaw from "@/lib/helix-model-defs.json";
+import modelUi from "@/lib/model-ui-names.json";
+const UI_NAMES = modelUi as Record<string, string>;
 
 const NUMERIC_ID_MAP = numericIdMapRaw as Record<string, string>;
 const MODEL_DEFS = modelDefsRaw as Record<string, { name: string; short: string; cls: string; img: string | null }>;
@@ -219,7 +221,7 @@ export async function POST(req: NextRequest) {
         ? numericCatalogId
         : numericCatalogId.replace(/Stereo$/, 'Mono');
       const def = MODEL_DEFS[defKey];
-      names[modelId] = def?.name ?? modelStringToName(numericCatalogId);
+      names[modelId] = def?.name ?? UI_NAMES[numericCatalogId] ?? (/AmpUnresolved/.test(numericCatalogId) ? `Amp (unidentified #${modelId})` : modelStringToName(numericCatalogId));
       catalogIds[modelId] = numericCatalogId;
     }
   }
