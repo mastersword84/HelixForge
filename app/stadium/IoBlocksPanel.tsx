@@ -69,9 +69,10 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
   items.sort((a, b) => a.flow - b.flow || a.slot - b.slot);
   const cur = sel ? items.find(i => i.flow === sel.flow && i.slot === sel.slot) : undefined;
 
+  // DSP 1 is Path 1 and DSP 2 is Path 2; slots 14+ are that path's lower (B) arm
   const label = (i: Item) => {
-    const path = i.slot < 14 ? 'Path 1' : 'Path 2';
-    return i.kind === 'input' ? `Input ${path}` : i.kind === 'output' ? `Output ${path}` : i.kind === 'split' ? 'Split' : 'Join';
+    const path = `Path ${i.flow + 1}${i.slot >= 14 ? ' (B arm)' : ''}`;
+    return i.kind === 'input' ? `Input ${path}` : i.kind === 'output' ? `Output ${path}` : i.kind === 'split' ? `Split ${path}` : `Join ${path}`;
   };
 
   const send = async (address: string, typeTags: string, args: number[]) => {
