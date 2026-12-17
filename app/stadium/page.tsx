@@ -1335,6 +1335,12 @@ export default function StadiumPage() {
   }, [hspDsp2, sendAgenda]);
 
   const handleChainEditBlock = useCallback((slotId: string, block: EditableBlock) => {
+    // split / join circles open their settings in the inputs-and-outputs inspector
+    if (block.type === "split" || block.type === "join" || block.type === "merge") {
+      setSelectedSlotId(null);
+      setIoSel({ flow: block.dsp - 1, slot: block.slot });
+      return;
+    }
     setSelectedSlotId(slotId);
   }, []);
 

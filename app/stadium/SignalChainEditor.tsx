@@ -229,10 +229,10 @@ function BlockItem({ selected, cls, onToggle, onRemove, slotId, block, isChanged
   // split / join → round node sitting on the line
   if (isRouting(block.type)) {
     return (
-      <div ref={setNodeRef} style={wrap} {...drag} title={block.name}>
+      <div ref={setNodeRef} style={{ ...wrap, cursor: 'pointer' }} {...drag} title={block.name + ' settings'} onClick={onEdit}>
         <div style={{
           width: circle, height: circle, borderRadius: '50%', background: 'var(--forge-black)',
-          border: '2px solid rgba(255,255,255,0.42)', color: 'rgba(255,255,255,0.6)',
+          border: selected ? '3px solid #fff' : '2px solid rgba(255,255,255,0.42)', color: selected ? '#fff' : 'rgba(255,255,255,0.6)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
           <RoutingGlyph type={block.type} size={circle * 0.7} />
@@ -449,7 +449,7 @@ export function SignalChainEditor({
             selected={selectedSlotId === slotId} onSelect={onSelectEmpty ? () => onSelectEmpty(slotId) : undefined}>
             {block && (
               <BlockItem
-                selected={selectedSlotId === slotId}
+                selected={selectedSlotId === slotId || (isRouting(block.type) && selectedTerminal?.flow === (prefix === 'd1' ? 0 : 1) && selectedTerminal?.slot === slot)}
                 cls={getCls(block.model)}
                 onToggle={() => onToggleBypass?.(slotId)}
                 onRemove={() => onDelete(slotId)}
