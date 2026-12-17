@@ -1371,7 +1371,7 @@ export default function StadiumPage() {
   const selectedParams: ParamValue[] | null = selectedLive
     ? selectedLive.parm
         .filter(p => typeof p["pid_"] === "number" && (p["pid_"] as number) < 100)
-        .map(p => ({ pid: p["pid_"] as number, value: (liveVals[`${selectedLive.flow}:${selectedLive.slot}:${p["pid_"]}`] ?? p["valu"]) as number | boolean | string, cid: Number(p["cid_"] ?? 0) }))
+        .map(p => ({ pid: p["pid_"] as number, value: (liveVals[`${selectedLive.flow}:${selectedLive.slot}:${p["pid_"]}`] ?? p["valu"]) as number | boolean | string, cid: Number(p["cid_"] ?? 0), snap: p["snap"] === true, tid: Number(p["tid_"] ?? 0) }))
     : null;
 
   // pid -> pedal assignment for the selected block
@@ -1418,6 +1418,20 @@ export default function StadiumPage() {
           await sendCtl("/CidBehaviorSet", "iii", [cid, src === "toe" ? behv : 2]);
           if (bounds && (bounds[0] !== 0 || bounds[1] !== 1)) await sendCtl("/ControllerBoundsSet", "iiff", [cid, bounds[0], bounds[1]]);
         }
+      }
+    } catch { /* the refreshed state shows the outcome */ }
+    setTimeout(() => readEditBufferRef.current(), 500);
+  };
+  /** Turn Snapshot Control on/off for a parameter of the selected block. */
+  const snapToggle = async (pid: number, on: boolean, ty: string | undefined, value: number) => {
+    if (!selectedLive) return;
+    try {
+      if (on) {
+        const tags = ty === "b" ? (value ? "iiiiiT" : "iiiiiF") : ty === "i" ? "iiiiii" : "iiiiif";
+        await sendCtl("/assignSnapParam", tags, [selectedLive.flow, selectedLive.slot, 0, pid, ty === "i" ? Math.round(value) : value]);
+      } else {
+        const tid = selectedParams?.find(x => x.pid === pid)?.tid;
+        if (tid) await sendCtl("/removeSnapshotTarget", "ii", [tid]);
       }
     } catch { /* the refreshed state shows the outcome */ }
     setTimeout(() => readEditBufferRef.current(), 500);
@@ -2973,6 +2987,7 @@ export default function StadiumPage() {
                   block={selectedBlock}
                   onParamChange={selectedParams ? sendParam : undefined}
                   pedals={pedals}
+                  onSnapToggle={snapToggle}
                   onPedalAssign={pedalAssign}
                   onPedalBounds={pedalBounds}
                   onPedalBehavior={pedalBehavior}

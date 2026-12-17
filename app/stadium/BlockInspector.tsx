@@ -8,7 +8,7 @@ import { modelParams, kindOf, formatValue, toDisplay, fromDisplay } from '@/lib/
 export interface CatalogEntry {
   id: string; name: string; cat: string; abbr: string; border: string; bg: string; img: string | null;
 }
-export interface ParamValue { pid: number; value: number | boolean | string; cid?: number }
+export interface ParamValue { pid: number; value: number | boolean | string; cid?: number; snap?: boolean; tid?: number }
 export type PedalSource = 'exp1' | 'exp2' | 'toe';
 /** A pedal / toe-switch controller attached to a parameter. min/max are 0..1 of the parameter's range. */
 export interface PedalInfo { cid: number; src: PedalSource | 'other'; behv: number; min: number; max: number }
@@ -111,7 +111,7 @@ function Knob({ disp, min, max, step, accent, disabled, onChange }: {
   );
 }
 
-export function BlockInspector({ block, allModels, params, names, onParamChange, pedals, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
+export function BlockInspector({ block, allModels, params, names, onParamChange, pedals, onSnapToggle, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
   block: EditableBlock;
   allModels: CatalogEntry[];
   params: ParamValue[] | null;
@@ -120,6 +120,8 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   onParamChange?: (pid: number, value: number, ty?: string) => void;
   /** expression pedal / toe switch assignments by param id */
   pedals?: Record<number, PedalInfo>;
+  /** Snapshot Control: remember this parameter per snapshot */
+  onSnapToggle?: (pid: number, on: boolean, ty: string | undefined, value: number) => void;
   onPedalAssign?: (pid: number, src: PedalSource | null, behv: number, bounds?: [number, number]) => void;
   onPedalBounds?: (cid: number, min: number, max: number) => void;
   onPedalBehavior?: (cid: number, behv: number) => void;
@@ -141,6 +143,18 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   const [live, setLive] = useState<Record<number, { v: number | boolean; base: unknown }>>({});
   const lastSent = useRef(0);
   const [pedalOpen, setPedalOpen] = useState<number | null>(null);
+  const snapBtn = (pid: number, ty: string | undefined, num: number) => {
+    if (!onSnapToggle) return null;
+    const on = params?.find(p => p.pid === pid)?.snap === true;
+    return (
+      <button onClick={() => onSnapToggle(pid, !on, ty, num)} title={on ? 'Snapshot Control is ON: each snapshot remembers its own value. Click to turn off.' : 'Snapshot Control is OFF. Click so each snapshot remembers its own value.'} style={{
+        marginLeft: 8, width: 22, height: 18, padding: 0, borderRadius: 5, cursor: 'pointer', verticalAlign: 'middle',
+        border: `1px solid ${on ? accent : 'var(--forge-border)'}`, background: on ? accent : 'transparent', color: on ? '#000' : 'var(--forge-faint)',
+      }}>
+        <svg width="14" height="12" viewBox="0 0 14 12" style={{ display: 'block', margin: '0 auto' }}><path d="M1 3h2.5l1-1.5h3L8.5 3H13v7.5H1z" fill="currentColor" /><circle cx="7" cy="6.5" r="2" fill={on ? accent : 'var(--forge-black)'} /></svg>
+      </button>
+    );
+  };
   const pedalBtn = (pid: number) => {
     if (!onPedalAssign) return null;
     const pi = pedals?.[pid];
@@ -297,7 +311,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                             onBlur={e => { const n = Number(e.target.value); if (!Number.isNaN(n)) setParam(pid, fromDisplay(tag, n, num), true, ty); }}
                             style={{ width: 80, margin: '22px 0', padding: '5px 8px', borderRadius: 8, fontSize: 13, outline: 'none', background: 'var(--forge-iron)', border: '1px solid var(--forge-border)', color: 'var(--forge-text)' }} />
                         )}
-                        <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'center' }}>{name}{k.kind !== 'enum' && pedalBtn(pid)}</span>
+                        <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'center' }}>{name}{k.kind !== 'enum' && pedalBtn(pid)}{snapBtn(pid, ty, num)}</span>
                       </div>
                     );
                   })}
@@ -315,7 +329,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                 if (k.kind === "enum") {
                   return (
                     <div key={pid} style={{ ...rowStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                      <span style={{ fontSize: 14 }}>{name}</span>
+                      <span style={{ fontSize: 14 }}>{name}{snapBtn(pid, ty, num)}</span>
                       <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", borderRadius: 8, overflow: "hidden", border: "1px solid var(--forge-border)" }}>
                         {k.options.map((opt, i) => (
                           <button key={i} disabled={disabled} onClick={() => setParam(pid, i, true, ty)} style={{
@@ -331,7 +345,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                 return (
                   <div key={pid} style={rowStyle}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
-                      <span>{name}{pedalBtn(pid)}</span>
+                      <span>{name}{pedalBtn(pid)}{snapBtn(pid, ty, num)}</span>
                       <span style={{ color: accent, fontWeight: 700 }}>{shown}</span>
                     </div>
                     {k.kind === "slider" ? (
