@@ -18,8 +18,9 @@ const POSITIONS: Pos[] = [
   ...[1, 2, 3, 4, 5].map(n => ({ key: `t${n}`, label: n, local: 24 + n, row: 0 as const, col: n - 1 })),
   ...[1, 2, 3, 4, 5].map(n => ({ key: `b${n}`, label: 6 + n, local: 30 + n, row: 1 as const, col: n - 1 })),
 ];
-// Provisional color number -> LED color. Value 1 means automatic (the block's category color).
-const LED: Record<number, string> = { 2: '#ff8a1f', 3: '#ffd23a', 4: '#35d05a', 5: '#2f7bff', 6: '#a064ff', 7: '#18c5d8', 8: '#ff4a8a', 9: '#e03030', 10: '#f2f2f2', 11: '#ff6a2a', 12: '#9aa0ac' };
+// LED color numbers, as the Stadium app's color picker orders them: 1 = Off, 2..11 = colors, 12 = Auto (the block's category color).
+const LED: Record<number, string> = { 2: "#ff3b30", 3: "#ff6a1f", 4: "#ffa21f", 5: "#f0d020", 6: "#3dff4a", 7: "#18e8ff", 8: "#1a9cff", 9: "#a95cff", 10: "#ff4fa0", 11: "#ffffff" };
+const OFF = 1, AUTO = 12;
 
 interface Ctrl { cid_: number; tid_: number; trig: number }
 interface Src { id__: number; locl: number; ctxt: number }
@@ -171,9 +172,11 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
     const blks = items.map(i => i.blk).filter((b): b is BlockRef => !!b);
     const first = info(blks[0]);
     const text = st.labels[p.label] || first?.name || '';
-    const on = blks.length > 0 && blks.every(b => b.on);
+    const on0 = blks.length > 0 && blks.every(b => b.on);
     const custom = st.colors[p.label];
-    const color = custom && custom !== 1 && LED[custom] ? LED[custom] : first?.color ?? '#6a6f7a';
+    const isOff = custom === OFF;
+    const on = on0 && !isOff;
+    const color = custom != null && LED[custom] ? LED[custom] : isOff ? '#3a3d44' : first?.color ?? '#6a6f7a';
     return (
       <div key={p.key} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
         <button onClick={() => setSel(sel === p.key ? null : p.key)} title="Edit this footswitch" style={{
@@ -212,8 +215,9 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
             <input defaultValue={st.labels[selPos.label] ?? ''} key={selPos.key + ':' + (st.labels[selPos.label] ?? '')} placeholder="label (blank = block name)" disabled={busy}
               onBlur={e => { if (e.target.value !== (st.labels[selPos.label] ?? '')) void setProp(selPos.label, 'label', e.target.value); }}
               style={{ flex: 1, minWidth: 180, background: 'var(--forge-black)', border: '1px solid var(--forge-border)', borderRadius: 999, outline: 'none', color: 'var(--forge-text)', fontSize: 13, padding: '6px 14px' }} />
-            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }} title="LED color (the numbering is a guess; 1 = automatic)">
-              <button onClick={() => void setProp(selPos.label, 'color', 1)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: '1px solid var(--forge-border)' }}>auto</button>
+            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }} title="LED color">
+              <button onClick={() => void setProp(selPos.label, 'color', AUTO)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: '1px solid var(--forge-border)' }}>auto</button>
+              <button onClick={() => void setProp(selPos.label, 'color', OFF)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: st.colors[selPos.label] === OFF ? '2px solid #fff' : '1px solid var(--forge-border)' }}>off</button>
               {Object.entries(LED).map(([n, c]) => (
                 <button key={n} onClick={() => void setProp(selPos.label, 'color', Number(n))} disabled={busy} title={`color ${n}`}
                   style={{ width: 18, height: 18, borderRadius: '50%', background: c, cursor: 'pointer', border: st.colors[selPos.label] === Number(n) ? '2px solid #fff' : '1px solid #0006' }} />
