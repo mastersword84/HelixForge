@@ -1,7 +1,7 @@
 "use client";
 /**
  * Tuner display. The Helix streams the detected pitch on its live feed as dspEvent 10:796
- * (frequency in Hz, -1 when nothing is detected), so this works without putting the Helix
+ * (a fractional MIDI note number: 40 = E2, 69 = A4; -1 when nothing is detected), so this works without putting the Helix
  * in tuner mode. Reference pitch is read from global.tuner.reference.pitch.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -28,7 +28,7 @@ export function TunerPanel({ ip, hz }: { ip: string; hz: number | undefined }) {
   useEffect(() => {
     if (hz === lastHz.current) return;
     lastHz.current = hz;
-    if (hz === undefined || hz < 25 || hz >= 5000) return;
+    if (hz === undefined || hz < 20 || hz > 110) return;
     const t = setTimeout(() => setShown({ hz, at: Date.now() }), 0);
     return () => clearTimeout(t);
   }, [hz]);
@@ -42,7 +42,7 @@ export function TunerPanel({ ip, hz }: { ip: string; hz: number | undefined }) {
   const live = shown && now - shown.at < 1200 ? shown.hz : null;
   let note = '–', octave = '', cents = 0;
   if (live) {
-    const n = 12 * Math.log2(live / ref) + 69;
+    const n = live;
     const r = Math.round(n);
     cents = Math.round((n - r) * 100);
     note = NAMES[((r % 12) + 12) % 12];
@@ -76,7 +76,7 @@ export function TunerPanel({ ip, hz }: { ip: string; hz: number | undefined }) {
             )}
           </div>
           <div style={{ fontSize: 14, color: 'var(--forge-muted)' }}>
-            {live === null ? 'No note detected' : `${live.toFixed(1)} Hz   ${cents > 0 ? '+' : ''}${cents} cents ${cents < -5 ? '(flat)' : cents > 5 ? '(sharp)' : '(in tune)'}`}
+            {live === null ? 'No note detected' : `${(ref * Math.pow(2, (live - 69) / 12)).toFixed(1)} Hz   ${cents > 0 ? '+' : ''}${cents} cents ${cents < -5 ? '(flat)' : cents > 5 ? '(sharp)' : '(in tune)'}`}
             <span style={{ marginLeft: 16, color: 'var(--forge-faint)' }}>A = {Number(ref.toFixed(1))} Hz</span>
           </div>
         </div>
