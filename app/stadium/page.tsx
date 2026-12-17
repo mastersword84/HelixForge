@@ -1893,6 +1893,43 @@ export default function StadiumPage() {
     }
   }, [ip, deviceCid]);
 
+  /** Save the current sound as a NEW preset at the end of the setlist that is open in the sidebar. */
+  const saveAsNew = useCallback(async () => {
+    const container = browserCidStack[browserCidStack.length - 1]?.cid;
+    if (container == null || deviceCid === null || !browserPresets.some(p => p.cid === deviceCid)) {
+      alert("Open the setlist that holds this preset in the left sidebar first, so the new copy is added next to it.");
+      return;
+    }
+    const name = prompt("Name for the new preset:", ((devicePresetName || "NEW PRESET") + " (1)").slice(0, 32));
+    if (!name) return;
+    const hex = (t: string) => Array.from(new TextEncoder().encode(t)).map(b => b.toString(16).padStart(2, "0")).join("");
+    const bytes = new TextEncoder().encode(name).length;
+    const strHex = (bytes < 32 ? (0xa0 + bytes).toString(16) : "d9" + bytes.toString(16).padStart(2, "0")) + hex(name);
+    const post = async (address: string, typeTags: string, args: Array<number | { hex: string }>) => {
+      const r = await fetch("/api/stadium/send", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, port: "2002", address, typeTags, args, waitReply: true }),
+      });
+      return await r.json() as { reply?: { args?: number[] } };
+    };
+    setSavedMsg("saving…");
+    try {
+      const created = await post("/CreateContent", "iiiib", [saveSeq.current++, -2, -1, 2, { hex: "81a46e616d65" + strHex }]);
+      const newCid = created.reply?.args?.[1];
+      if (newCid == null || newCid <= 0) throw new Error("no cid");
+      await post("/SavePresetWithCID", "iiii", [saveSeq.current++, newCid, 0, 3]);
+      await post("/SetContentAttrs", "iib", [saveSeq.current++, newCid, { hex: "81a4636f6c7201" }]);
+      const pos = browserPresets.length;
+      const cidHex = newCid < 256 ? "cc" + newCid.toString(16).padStart(2, "0") : "cd" + newCid.toString(16).padStart(4, "0");
+      await post("/AddContentsToContainer", "iibiii", [saveSeq.current++, container, { hex: "91" + cidHex }, pos, 0, 0]);
+      await post("/LoadPresetAtContainerPosition", "iii", [saveSeq.current++, container, pos]);
+      setDeviceCid(newCid); setActiveCid(newCid); setDevicePresetName(name);
+      await fetchBrowserPresets(browserTab, container);
+      setSavedMsg("saved as new ✓");
+    } catch { setSavedMsg("save failed"); }
+    setTimeout(() => setSavedMsg(""), 3500);
+  }, [browserCidStack, browserPresets, deviceCid, devicePresetName, ip, browserTab, fetchBrowserPresets]);
+
   const drillIntoBrowserEntry = useCallback(async (entry: PresetEntry) => {
     setBrowserCidStack(prev => [...prev, { cid: entry.cid, label: entry.name }]);
     await fetchBrowserPresets(browserTab, entry.cid);
@@ -2422,18 +2459,37 @@ export default function StadiumPage() {
                 if (!confirm(`Save the current sound over "${devicePresetName || "CID " + deviceCid}" on the Helix? This replaces the saved preset.`)) return;
                 setSavedMsg("saving…");
                 try {
-                  const r = await fetch("/api/stadium/send", {
+                  // use the preset the Helix says is loaded right now, not the id the page last stored
+                  const live = await fetch(`/api/stadium/property?ip=${encodeURIComponent(ip)}&path=server.active.preset.id`).then(x => x.json()) as { ok: boolean; value?: unknown };
+                  const active = live.ok && !isNaN(Number(live.value)) ? Number(live.value) : deviceCid;
+                  // A setlist entry is only a reference; the real preset sits in the user library (usually one id lower).
+                  let cid = active;
+                  try {
+                    const ul = await fetch(`/api/stadium/contents?ip=${encodeURIComponent(ip)}&cid=-2`).then(x => x.json()) as { ok: boolean; presets?: PresetEntry[] };
+                    const lib = ul.ok ? ul.presets ?? [] : [];
+                    if (!lib.some(p => p.cid === active)) {
+                      const refName = browserPresets.find(p => p.cid === active)?.name ?? devicePresetName;
+                      const real = lib.find(p => p.cid === active - 1 && (!refName || p.name === refName));
+                      if (real) cid = real.cid;
+                    }
+                  } catch { /* fall back to the loaded id */ }
+                  const post = (address: string, typeTags: string, args: Array<number | { hex: string }>) => fetch("/api/stadium/send", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ip, port: "2002", address: "/SavePresetWithCID", typeTags: "iiii", args: [saveSeq.current++, deviceCid, 0, 3], waitReply: true }),
-                  });
-                  const j = await r.json() as { reply?: { args?: number[] } };
-                  setSavedMsg(j.reply ? "saved ✓" : "sent");
+                    body: JSON.stringify({ ip, port: "2002", address, typeTags, args, waitReply: true }),
+                  }).then(x => x.json() as Promise<{ reply?: { args?: number[] } }>);
+                  const j = await post("/SavePresetWithCID", "iiii", [saveSeq.current++, cid, 0, 3]);
+                  await post("/SetContentAttrs", "iib", [saveSeq.current++, cid, { hex: "81a4636f6c7201" }]);
+                  setSavedMsg(j.reply ? `saved #${cid} ✓` : "sent");
                 } catch { setSavedMsg("save failed"); }
                 setTimeout(() => setSavedMsg(""), 3000);
               }}
               className="px-3 py-1 text-xs font-mono tracking-widest rounded"
               style={{ background: "color-mix(in srgb, var(--forge-ember) 18%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 50%, transparent)", color: "var(--forge-ember)" }}
             >{savedMsg || "SAVE PRESET"}</button>
+          )}
+          {deviceCid !== null && (
+            <button onClick={() => void saveAsNew()} title="Save the current sound as a new preset in the open setlist" className="px-3 py-1 text-xs font-mono tracking-widest rounded"
+              style={{ background: "transparent", border: "1px solid color-mix(in srgb, var(--forge-ember) 50%, transparent)", color: "var(--forge-ember)" }}>SAVE AS NEW</button>
           )}
           <button
             onClick={fetchDeviceStatus}
