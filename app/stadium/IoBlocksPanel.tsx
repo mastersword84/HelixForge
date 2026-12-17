@@ -13,13 +13,30 @@ type Pair = { slotIdx: number; block: unknown };
 const IDS = numericIdMap as Record<string, string>;
 const NUMERIC_OF: Record<string, number> = Object.fromEntries(Object.entries(IDS).map(([k, v]) => [v, Number(k)]));
 
+// Stadium-app order, names and icons for the source lists
+const INPUTS: Array<[string, string, string]> = [
+  ['P35_InputNone', 'None', 'None'], ['P35_InputInst1', 'Instrument 1', 'Guitar1'], ['P35_InputInst2', 'Instrument 2', 'Guitar2'],
+  ['P35_InputInst1_2', 'Instrument 1+2', 'Guitar12Stereo'], ['P35_InputMic', 'Mic', 'Mic'], ['P35_InputSPDIF', 'S/PDIF', 'SPDIF'],
+  ['P35_InputReturn1', 'Return 1', 'Return'], ['P35_InputReturn2', 'Return 2', 'Return'], ['P35_InputReturn3', 'Return 3', 'Return'],
+  ['P35_InputReturn4', 'Return 4', 'Return'], ['P35_InputReturn1_2', 'Return 1/2', 'Return'], ['P35_InputReturn3_4', 'Return 3/4', 'Return'],
+  ['P35_InputUSB3_4', 'USB 3/4', 'USB'], ['P35_InputUSB5_6', 'USB 5/6', 'USB'], ['P35_InputUSB7_8', 'USB 7/8', 'USB'],
+];
+const OUTPUTS: Array<[string, string, string]> = [
+  ['P35_OutputNone', 'None', 'None'], ['P35_OutputPath2A', 'Path 2A', 'Path2'], ['P35_OutputPath2B', 'Path 2B', 'Path2'],
+  ['P35_OutputPath2A_B', 'Path 2A+B', 'Path2'], ['P35_OutputMatrix', 'Matrix', 'Matrix'], ['P35_OutputXLR', 'XLR', 'XLRDirect'],
+  ['P35_OutputQtrInch', '1/4 inch', '14Direct'], ['P35_OutputPhones', 'Phones', 'PhonesDirect'], ['P35_OutputSPDIF', 'S/PDIF', 'SPDIF'],
+  ['P35_OutputUSB1_2', 'USB 1/2', 'USB'], ['P35_OutputUSB3_4', 'USB 3/4', 'USB'], ['P35_OutputUSB5_6', 'USB 5/6', 'USB'],
+  ['P35_OutputSend1_2', 'Send 1/2', 'Send'], ['P35_OutputSend3_4', 'Send 3/4', 'Send'],
+];
+const KNOWN = new Map([...INPUTS, ...OUTPUTS].map(([c, n, i]) => [c, { name: n, icon: i }]));
+
 function pretty(cat: string): string {
-  return cat.replace(/^P35_(Input|Output|AppDSP)/, '')
-    .replace(/Inst(\d)_(\d)/, 'Instrument $1+$2').replace(/Inst(\d)/, 'Instrument $1')
-    .replace(/SPDIF/, 'S/PDIF').replace(/QtrInch/, '1/4 inch').replace(/(\d)_(\d)/g, '$1/$2')
-    .replace(/Path(\d)A_B/, 'Path $1A+B').replace(/Path(\d)([AB])/, 'Path $1$2')
+  const k = KNOWN.get(cat);
+  if (k) return k.name;
+  return cat.replace(/^P35_(Input|Output|AppDSP)/, '').replace(/(\d)_(\d)/g, '$1/$2')
     .replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).trim() || cat;
 }
+const iconOf = (cat: string) => { const i = KNOWN.get(cat)?.icon ?? (cat.startsWith('P35_Input') ? 'Guitar1' : 'Path2'); return `/helix-icons/io/Inspector_IO_${i}.png`; };
 
 interface Item { flow: number; slot: number; cat: string; kind: 'input' | 'output' | 'split' | 'join'; parm: Array<Record<string, unknown>> }
 
@@ -30,6 +47,7 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
   const [openState, setOpen] = useState(false);
   const open = openState || sel !== null;
   const [seq, setSeq] = useState(40000);
+  const [pick, setPick] = useState(false);
 
   const items: Item[] = [];
   [chainA, chainB].forEach((chain, flow) => {
@@ -76,9 +94,10 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
     ? { slot: cur.slot, dsp: (cur.flow + 1) as 1 | 2, path: cur.slot < 14 ? 0 : 1, model: cur.cat, name: pretty(cur.cat), type: cur.kind, bypassed: false, fixed: true } as EditableBlock
     : null;
   const options = cur && (cur.kind === 'input' || cur.kind === 'output')
-    ? Object.entries(NUMERIC_OF).filter(([c]) => c.startsWith(cur.kind === 'input' ? 'P35_Input' : 'P35_Output') && !/Nexus|^C63/.test(c))
-        .map(([c, n]) => ({ cat: c, n, name: pretty(c) })).sort((a, b) => a.n - b.n)
+    ? (cur.kind === 'input' ? INPUTS : OUTPUTS).map(([c, , ]) => ({ cat: c, n: NUMERIC_OF[c], name: pretty(c) })).filter(o => o.n != null)
     : [];
+  // keep a current source that isn't in the standard list (e.g. Variax) selectable
+  if (cur && options.length && !options.some(o => o.cat === cur.cat)) options.push({ cat: cur.cat, n: NUMERIC_OF[cur.cat], name: pretty(cur.cat) });
 
   return (
     <div style={{ borderTop: '1px solid var(--forge-border)', background: 'var(--forge-black)' }}>
@@ -105,7 +124,11 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
                         color: 'var(--forge-text)',
                       }}>
                         <div style={{ fontSize: 11, color: 'var(--forge-faint)' }}>{label(i)}</div>
-                        <div style={{ fontWeight: 700 }}>{pretty(i.cat)}</div>
+                        <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          {(i.kind === 'input' || i.kind === 'output') && <img src={iconOf(i.cat)} alt="" width={18} height={18} style={{ objectFit: 'contain' }} />}
+                          {pretty(i.cat)}
+                        </div>
                       </button>
                     );
                   })}
@@ -118,11 +141,34 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, se
               {options.length > 0 && (
                 <div style={{ padding: '0 22px 10px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
                   <span style={{ color: 'var(--forge-muted)' }}>{cur.kind === 'input' ? 'Input source' : 'Output'}:</span>
-                  <select value={NUMERIC_OF[cur.cat]} onChange={e => void setSource(Number(e.target.value))} style={{
-                    padding: '6px 10px', borderRadius: 8, background: 'var(--forge-iron)', color: 'var(--forge-text)', border: '1px solid var(--forge-border)', fontSize: 13,
-                  }}>
-                    {options.map(o => <option key={o.cat} value={o.n}>{o.name}</option>)}
-                  </select>
+                  <div style={{ position: 'relative' }}>
+                    <button onClick={() => setPick(v => !v)} style={{
+                      display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700,
+                      background: 'var(--forge-iron)', color: 'var(--forge-text)', border: '1px solid var(--forge-border)',
+                    }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={iconOf(cur.cat)} alt="" width={22} height={22} style={{ objectFit: 'contain' }} />
+                      {pretty(cur.cat)} <span style={{ fontSize: 10, color: 'var(--forge-faint)' }}>▾</span>
+                    </button>
+                    {pick && (
+                      <div style={{
+                        position: 'absolute', zIndex: 20, top: '100%', left: 0, marginTop: 4, minWidth: 220, maxHeight: 420, overflowY: 'auto',
+                        background: '#1b1c20', border: '1px solid var(--forge-border)', borderRadius: 10, boxShadow: '0 10px 30px #000a', padding: '4px 0',
+                      }}>
+                        {options.map(o => (
+                          <button key={o.cat} onClick={() => { setPick(false); if (o.cat !== cur.cat) void setSource(o.n); }} style={{
+                            display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '8px 16px', cursor: 'pointer', border: 'none',
+                            fontSize: 15, fontWeight: 700, color: 'var(--forge-text)',
+                            background: o.cat === cur.cat ? 'color-mix(in srgb, var(--forge-bronze, #c8863a) 25%, #1b1c20)' : 'transparent',
+                          }}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={iconOf(o.cat)} alt="" width={26} height={26} style={{ objectFit: 'contain' }} />
+                            {o.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
               <BlockInspector
