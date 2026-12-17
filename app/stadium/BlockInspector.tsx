@@ -137,7 +137,8 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   const showBrowser = true;
   const [view, setView] = useState<'sliders' | 'knobs'>(() => (typeof window !== 'undefined' && localStorage.getItem('hf-param-view') === 'knobs' ? 'knobs' : 'sliders'));
   const chooseView = (v: 'sliders' | 'knobs') => { setView(v); try { localStorage.setItem('hf-param-view', v); } catch {} };
-  const [live, setLive] = useState<Record<number, number | boolean>>({});
+  // local value while dragging; ignored once the device reports a different value (e.g. pedal movement)
+  const [live, setLive] = useState<Record<number, { v: number | boolean; base: unknown }>>({});
   const lastSent = useRef(0);
   const [pedalOpen, setPedalOpen] = useState<number | null>(null);
   const pedalBtn = (pid: number) => {
@@ -158,7 +159,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
 
   const { border } = getCat(block.type, block.name);
   const setParam = (pid: number, v: number | boolean, final = false, ty?: string) => {
-    setLive(s => ({ ...s, [pid]: v }));
+    setLive(s => ({ ...s, [pid]: { v, base: params?.find(p => p.pid === pid)?.value } }));
     if (!onParamChange) return;
     // eslint-disable-next-line react-hooks/purity -- only called from event handlers
     const now = Date.now();
@@ -266,7 +267,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
               {view === 'knobs' ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '22px 8px', justifyItems: 'center', paddingTop: 8 }}>
                   {rows.map(({ pid, name, tag, value, min, max, ty }) => {
-                    const cur = live[pid] ?? value;
+                    const cur = live[pid] && live[pid].base === value ? live[pid].v : value;
                     const num = typeof cur === 'boolean' ? (cur ? 1 : 0) : Number(cur);
                     const k = kindOf(tag, num, min, max);
                     const disabled = !onParamChange;
@@ -306,7 +307,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
               {[rows.slice(0, Math.ceil(rows.length / 2)), rows.slice(Math.ceil(rows.length / 2))].map((col, ci) => (
               <div key={ci} style={{ padding: ci ? '0 0 0 28px' : '0 28px 0 0', borderLeft: ci ? '1px solid var(--forge-border)' : undefined }}>
               {col.map(({ pid, name, tag, value, min, max, ty }) => {
-                const cur = live[pid] ?? value;
+                const cur = live[pid] && live[pid].base === value ? live[pid].v : value;
                 const num = typeof cur === "boolean" ? (cur ? 1 : 0) : Number(cur);
                 const k = kindOf(tag, num, min, max);
                 const disabled = !onParamChange;

@@ -28,6 +28,10 @@ function parseOSC(buf: Buffer): { address: string; args: unknown[]; typeTags: st
         const blobLen = buf.readUInt32BE(pos); pos += 4;
         args.push(buf.slice(pos, pos + blobLen));
         pos += Math.ceil(blobLen / 4) * 4;
+      } else if (tag === "T") {
+        args.push(true);
+      } else if (tag === "F") {
+        args.push(false);
       } else if (tag === "s") {
         const sNull = buf.indexOf(0, pos);
         args.push(buf.slice(pos, sNull).toString("utf8"));
@@ -62,6 +66,21 @@ async function subscribePort(
     const osc = parseOSC(oscFrame);
     if (!osc) {
       send({ type: "msg", port, topic: "?", data: { hex: oscFrame.slice(0, 32).toString("hex") } });
+      continue;
+    }
+
+    // Pedal / controller movement arrives as /setBatchedParamVals: a msgpack blob whose strings embed
+    // raw /setParamValue OSC messages (binary, so the usual decode garbles them). Pull the values out of the raw bytes.
+    if (osc.address === "/setBatchedParamVals" && osc.args[2] instanceof Buffer) {
+      const raw = osc.args[2] as Buffer;
+      const needle = Buffer.from("/setParamValue\0");
+      const paramUpdates: Array<{ flow: number; slot: number; pid: number; value: number | boolean }> = [];
+      for (let i = raw.indexOf(needle); i >= 0; i = raw.indexOf(needle, i + 1)) {
+        const m = parseOSC(raw.slice(i));
+        const a = m?.args;
+        if (a && a.length >= 7) paramUpdates.push({ flow: a[2] as number, slot: a[3] as number, pid: a[5] as number, value: a[6] as number | boolean });
+      }
+      send({ type: "msg", port, topic: "/setBatchedParamVals", data: { paramUpdates } });
       continue;
     }
 

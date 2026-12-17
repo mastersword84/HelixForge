@@ -994,6 +994,8 @@ export default function StadiumPage() {
   } | null>(null);
   const [importStatus, setImportStatus] = useState("");
   const esRef = useRef<EventSource | null>(null);
+  // Live parameter values pushed by the device (pedal / controller movement), keyed flow:slot:pid.
+  const [liveVals, setLiveVals] = useState<Record<string, number | boolean>>({});
   const refreshBypassRef = useRef<() => void>(() => {});
   const saveSeq = useRef(16000);
   const paramsRef = useRef<Map<string, ParamEntry>>(new Map());
@@ -1079,6 +1081,19 @@ export default function StadiumPage() {
           if (typeof idx === "number" && idx >= 0 && idx < 8) {
             setSnapshotIdx(idx);
             setTimeout(() => refreshBypassRef.current(), 450);
+          }
+        }
+
+        if (evt.topic === "/setBatchedParamVals" || evt.topic === "/setParamValue") {
+          const dd = evt.data as { paramUpdates?: Array<{ flow: number; slot: number; pid: number; value: number | boolean }>; args?: unknown[] };
+          let ups = dd.paramUpdates;
+          if (!ups && Array.isArray(dd.args) && dd.args.length >= 7) {
+            const a = dd.args;
+            ups = [{ flow: Number(a[2]), slot: Number(a[3]), pid: Number(a[5]), value: a[6] as number | boolean }];
+          }
+          if (ups && ups.length) {
+            const u = ups;
+            setLiveVals(prev => { const n = { ...prev }; for (const x of u) n[`${x.flow}:${x.slot}:${x.pid}`] = x.value; return n; });
           }
         }
 
@@ -1356,7 +1371,7 @@ export default function StadiumPage() {
   const selectedParams: ParamValue[] | null = selectedLive
     ? selectedLive.parm
         .filter(p => typeof p["pid_"] === "number" && (p["pid_"] as number) < 100)
-        .map(p => ({ pid: p["pid_"] as number, value: p["valu"] as number | boolean | string, cid: Number(p["cid_"] ?? 0) }))
+        .map(p => ({ pid: p["pid_"] as number, value: (liveVals[`${selectedLive.flow}:${selectedLive.slot}:${p["pid_"]}`] ?? p["valu"]) as number | boolean | string, cid: Number(p["cid_"] ?? 0) }))
     : null;
 
   // pid -> pedal assignment for the selected block
@@ -1704,6 +1719,7 @@ export default function StadiumPage() {
       if (!j.ok) return;
       if (j.rawBlob) setEditBlobB64(j.rawBlob);
       const d = j.data as Record<string, unknown>;
+      setLiveVals({});
       try {
         const en = (d?.['cg__'] as Record<string,unknown>)?.['entt'] as Record<string,unknown>;
         setCtrlData({ ctrl: (en?.['ctrl'] as Array<Record<string, unknown>>) ?? [], srcs: (en?.['srcs'] as Array<Record<string, unknown>>) ?? [] });
