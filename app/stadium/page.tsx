@@ -1930,6 +1930,21 @@ export default function StadiumPage() {
     setTimeout(() => setSavedMsg(""), 3500);
   }, [browserCidStack, browserPresets, deviceCid, devicePresetName, ip, browserTab, fetchBrowserPresets]);
 
+  /** Remove a preset from the open list. In a setlist that removes the reference; in the User library it deletes the preset. */
+  const removableContainer = browserTab === "user" ? CONTAINER_USER : browserTab === "setlists" && browserCidStack.length > 0 ? browserCidStack[browserCidStack.length - 1].cid : null;
+  const removeFromBrowser = useCallback(async (entry: PresetEntry) => {
+    if (removableContainer == null) return;
+    const inLibrary = browserTab === "user";
+    if (!confirm(inLibrary ? `Delete "${entry.name}" from the User library? This cannot be undone.` : `Remove "${entry.name}" from this setlist? (The preset stays in the User library.)`)) return;
+    const c = entry.cid;
+    const arr = c < 128 ? c.toString(16).padStart(2, "0") : c < 256 ? "cc" + c.toString(16).padStart(2, "0") : "cd" + c.toString(16).padStart(4, "0");
+    await fetch("/api/stadium/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, port: "2002", address: "/RemoveContent", typeTags: "iib", args: [saveSeq.current++, removableContainer, { hex: "91" + arr }] }),
+    }).catch(() => {});
+    setTimeout(() => { void fetchBrowserPresets(browserTab, removableContainer); }, 700);
+  }, [removableContainer, browserTab, ip, fetchBrowserPresets]);
+
   const drillIntoBrowserEntry = useCallback(async (entry: PresetEntry) => {
     setBrowserCidStack(prev => [...prev, { cid: entry.cid, label: entry.name }]);
     await fetchBrowserPresets(browserTab, entry.cid);
@@ -2252,6 +2267,12 @@ export default function StadiumPage() {
                         </td>
                         
                         <td className="pr-3 text-right" style={{ width: 24, color: "var(--forge-faint)" }}>{browserTab === "setlists" && browserCidStack.length < 1 ? "›" : isActive ? "✓" : ""}</td>
+                        {removableContainer != null && (
+                          <td className="pr-2" style={{ width: 22 }}>
+                            <button onClick={e => { e.stopPropagation(); void removeFromBrowser(p); }} title={browserTab === "user" ? "Delete this preset" : "Remove from setlist"}
+                              style={{ border: "none", background: "transparent", color: "var(--forge-faint)", cursor: "pointer", fontSize: 13 }}>✕</button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

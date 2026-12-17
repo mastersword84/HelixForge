@@ -22,16 +22,19 @@ const POSITIONS: Pos[] = [
 const OFF = COLOR_OFF, AUTO = COLOR_AUTO;
 
 interface Ctrl { cid_: number; tid_: number; trig: number }
-interface Src { id__: number; locl: number; ctxt: number }
+interface Src { id__: number; locl: number; ctxt: number; cmds?: number[] }
 interface BlockRef { flow: number; slot: number; cid: number; tid: number; on: boolean }
+interface Cmd { func: number; pvlc: number; pvlg: number; pvlh: number }
 interface State {
+  cmds: Map<number, Cmd>;
   ctrls: Ctrl[]; srcs: Src[]; scid: Map<number, number[]>;
   blocks: BlockRef[]; labels: Record<number, string>; colors: Record<number, number>;
+  labelsB: Record<number, string>; colorsB: Record<number, number>;
 }
 export interface BlockInfo { name: string; color: string }
 
 function parse(d: Record<string, unknown>): State | null {
-  const cg = d['cg__'] as { entt?: { ctrl?: Ctrl[]; srcs?: Src[]; sm__?: { scid?: unknown[] } } } | undefined;
+  const cg = d['cg__'] as { entt?: { ctrl?: Ctrl[]; srcs?: Src[]; cmnd?: Array<Record<string, number>>; sm__?: { scid?: unknown[] } } } | undefined;
   const entt = cg?.entt;
   if (!entt?.ctrl || !entt.srcs) return null;
   const scid = new Map<number, number[]>();
@@ -48,12 +51,16 @@ function parse(d: Record<string, unknown>): State | null {
     }
   });
   const labels: Record<number, string> = {}, colors: Record<number, number> = {};
+  const labelsB: Record<number, string> = {}, colorsB: Record<number, number> = {};
   for (const p of (d['pm__'] as Array<{ key_: string; val_: unknown }> | undefined) ?? []) {
-    const m = /^preset\.floorboard\.stomp\.a\.(\d+)\.(label|color)$/.exec(p.key_);
+    const m = /^preset\.floorboard\.stomp\.([ab])\.(\d+)\.(label|color)$/.exec(p.key_);
     if (!m) continue;
-    if (m[2] === 'label') labels[Number(m[1])] = String(p.val_ ?? ''); else colors[Number(m[1])] = Number(p.val_);
+    const [lt, ct] = m[1] === 'a' ? [labels, colors] : [labelsB, colorsB];
+    if (m[3] === 'label') lt[Number(m[2])] = String(p.val_ ?? ''); else ct[Number(m[2])] = Number(p.val_);
   }
-  return { ctrls: entt.ctrl, srcs: entt.srcs, scid, blocks, labels, colors };
+  const cmds = new Map<number, Cmd>();
+  for (const c of entt.cmnd ?? []) cmds.set(c.cid_, { func: c.func, pvlc: c.pvlc, pvlg: c.pvlg, pvlh: c.pvlh });
+  return { cmds, ctrls: entt.ctrl, srcs: entt.srcs, scid, blocks, labels, colors, labelsB, colorsB };
 }
 
 const hex = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -104,6 +111,8 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
   const [st, setSt] = useState<State | null>(null);
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
+  const [bank, setBank] = useState<'a' | 'b'>('a');
+  const ctxtNum = bank === 'a' ? 1 : 2;
   const seq = useRef(12000);
 
   const load = useCallback(async () => {
@@ -136,7 +145,7 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
     const att = await send('/attachBlockBypassController', 'iiii', [seq.current++, b.flow, b.slot, 1]);
     const cid = att.reply?.args?.[1];
     if (cid == null) return;
-    await send('/ControllerSourceSet', 'iiiii', [seq.current++, cid, 1, local, 1]);
+    await send('/ControllerSourceSet', 'iiiii', [seq.current++, cid, 1, local, ctxtNum]);
     await send('/CidBehaviorSet', 'iii', [seq.current++, cid, 0]);
   });
   const clear = (cid: number) => run(async () => {
@@ -144,16 +153,22 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
     await send('/removeController', 'ii', [seq.current++, cid]);
   });
   const setProp = (n: number, what: 'label' | 'color', v: string | number) => run(async () => {
-    await send('/PropertyValueSet', 'iib', [seq.current++, 0, { hex: propBlob(`preset.floorboard.stomp.a.${n}.${what}`, what === 'label' ? 's' : 'i', v) }]);
+    await send('/PropertyValueSet', 'iib', [seq.current++, 0, { hex: propBlob(`preset.floorboard.stomp.${bank}.${n}.${what}`, what === 'label' ? 's' : 'i', v) }]);
+  });
+  /** MIDI command parameter: index 2 = channel, 6 = CC/note number, 7 = value */
+  const setCmd = (cmdId: number, idx: number, v: number) => run(async () => {
+    await send('/setCommandParamVal', 'iiii', [seq.current++, cmdId, idx, v]);
   });
   const press = (blocks: BlockRef[]) => run(async () => {
     for (const b of blocks) await send('/BlockEnableSet', 'iiii', [seq.current++, b.flow, b.slot, b.on ? 0 : 1]);
   });
 
   if (!st) return null;
+  const L = bank === 'a' ? st.labels : st.labelsB;
+  const Co = bank === 'a' ? st.colors : st.colorsB;
 
   const itemsFor = (p: Pos) => {
-    const src = st.srcs.find(s => s.ctxt === 1 && s.locl === p.local);
+    const src = st.srcs.find(s => s.ctxt === ctxtNum && s.locl === p.local);
     const cids = src ? st.scid.get(src.id__) ?? [] : [];
     return cids.map(cid => {
       const c = st.ctrls.find(x => x.cid_ === cid);
@@ -165,14 +180,17 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
 
   const selPos = POSITIONS.find(p => p.key === sel) ?? null;
   const selItems = selPos ? itemsFor(selPos) : [];
+  const selSrc = selPos ? st.srcs.find(x => x.ctxt === ctxtNum && x.locl === selPos.local) : undefined;
+  const selCmdId = selSrc?.cmds?.[0] ?? -1;
+  const selCmd = selCmdId >= 0 ? st.cmds.get(selCmdId) : undefined;
 
   const cell = (p: Pos) => {
     const items = itemsFor(p);
     const blks = items.map(i => i.blk).filter((b): b is BlockRef => !!b);
     const first = info(blks[0]);
-    const text = st.labels[p.label] || first?.name || '';
+    const text = L[p.label] || first?.name || '';
     const on0 = blks.length > 0 && blks.every(b => b.on);
-    const custom = st.colors[p.label];
+    const custom = Co[p.label];
     const isOff = custom === OFF;
     const on = on0 && !isOff;
     const color = custom != null && LED[custom] ? LED[custom] : isOff ? '#3a3d44' : first?.color ?? '#6a6f7a';
@@ -194,7 +212,13 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
   return (
     <div style={{ borderTop: '1px solid var(--forge-border)', padding: '16px 18px', background: 'var(--forge-black)' }}>
       <div style={{ fontSize: 11, letterSpacing: 1.5, color: 'var(--forge-faint)', marginBottom: 10, fontWeight: 700 }}>
-        FOOTSWITCHES {busy && <span style={{ color: 'var(--forge-ember)' }}>· working…</span>}
+        FOOTSWITCHES
+        <span style={{ marginLeft: 12, display: 'inline-flex', gap: 4 }}>
+          {(['a', 'b'] as const).map(b => (
+            <button key={b} onClick={() => { setBank(b); setSel(null); }} style={{ padding: '2px 12px', borderRadius: 999, fontSize: 11, fontWeight: 700, cursor: 'pointer', border: '1px solid var(--forge-border)', background: bank === b ? 'var(--forge-text)' : 'transparent', color: bank === b ? '#000' : 'var(--forge-muted)' }}>STOMP {b.toUpperCase()}</button>
+          ))}
+        </span>
+        {busy && <span style={{ color: 'var(--forge-ember)' }}>· working…</span>}
       </div>
       <div style={{ background: '#1b1c20', borderRadius: 12, padding: '14px 18px', maxWidth: 1060 }}>
         {[0, 1].map(row => (
@@ -211,15 +235,15 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
         <div style={{ marginTop: 14, padding: 14, background: 'var(--forge-iron)', border: '1px solid var(--forge-border)', borderRadius: 12, maxWidth: 1060 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <b style={{ color: 'var(--forge-ember)' }}>{selPos.row === 0 ? 'Top' : 'Bottom'} row, switch {selPos.col + 1}</b>
-            <input defaultValue={st.labels[selPos.label] ?? ''} key={selPos.key + ':' + (st.labels[selPos.label] ?? '')} placeholder="label (blank = block name)" disabled={busy}
-              onBlur={e => { if (e.target.value !== (st.labels[selPos.label] ?? '')) void setProp(selPos.label, 'label', e.target.value); }}
+            <input defaultValue={L[selPos.label] ?? ''} key={selPos.key + ':' + (L[selPos.label] ?? '')} placeholder="label (blank = block name)" disabled={busy}
+              onBlur={e => { if (e.target.value !== (L[selPos.label] ?? '')) void setProp(selPos.label, 'label', e.target.value); }}
               style={{ flex: 1, minWidth: 180, background: 'var(--forge-black)', border: '1px solid var(--forge-border)', borderRadius: 999, outline: 'none', color: 'var(--forge-text)', fontSize: 13, padding: '6px 14px' }} />
             <span style={{ display: 'flex', gap: 5, alignItems: 'center' }} title="LED color">
               <button onClick={() => void setProp(selPos.label, 'color', AUTO)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: '1px solid var(--forge-border)' }}>auto</button>
-              <button onClick={() => void setProp(selPos.label, 'color', OFF)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: st.colors[selPos.label] === OFF ? '2px solid #fff' : '1px solid var(--forge-border)' }}>off</button>
+              <button onClick={() => void setProp(selPos.label, 'color', OFF)} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999, cursor: 'pointer', background: 'transparent', color: 'var(--forge-muted)', border: Co[selPos.label] === OFF ? '2px solid #fff' : '1px solid var(--forge-border)' }}>off</button>
               {Object.entries(LED).map(([n, c]) => (
                 <button key={n} onClick={() => void setProp(selPos.label, 'color', Number(n))} disabled={busy} title={`color ${n}`}
-                  style={{ width: 18, height: 18, borderRadius: '50%', background: c, cursor: 'pointer', border: st.colors[selPos.label] === Number(n) ? '2px solid #fff' : '1px solid #0006' }} />
+                  style={{ width: 18, height: 18, borderRadius: '50%', background: c, cursor: 'pointer', border: Co[selPos.label] === Number(n) ? '2px solid #fff' : '1px solid #0006' }} />
               ))}
             </span>
           </div>
@@ -230,13 +254,26 @@ export function FootswitchPanel({ ip, blockInfo, refreshKey, onChanged }: {
                 <button disabled={busy} onClick={() => void clear(cid)} title="Clear assignment" style={{ border: 'none', background: 'transparent', color: 'var(--forge-muted)', cursor: 'pointer' }}>✕</button>
               </span>
             ))}
-            {selItems.length === 0 && <span style={{ fontSize: 13, color: 'var(--forge-faint)' }}>Nothing assigned.</span>}
+            {selItems.length === 0 && !selCmd && <span style={{ fontSize: 13, color: 'var(--forge-faint)' }}>Nothing assigned.</span>}
             <select disabled={busy} value="" onChange={e => { const [f, s] = e.target.value.split(':').map(Number); const b = st.blocks.find(x => x.flow === f && x.slot === s); if (b) void assign(b, selPos.local); }}
               style={{ background: 'var(--forge-black)', color: 'var(--forge-text)', border: '1px dashed var(--forge-border)', borderRadius: 999, padding: '5px 12px', fontSize: 13 }}>
               <option value="" disabled>＋ add block…</option>
               {st.blocks.map(b => <option key={`${b.flow}:${b.slot}`} value={`${b.flow}:${b.slot}`}>{info(b)?.name ?? `Block ${b.slot}`}{b.cid ? ' (move here)' : ''}</option>)}
             </select>
           </div>
+          {selCmd && (
+            <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', fontSize: 13 }}>
+              <b style={{ color: 'var(--forge-muted)' }}>MIDI {selCmd.func === 1 ? 'CC' : `command ${selCmd.func}`}</b>
+              {([['Channel', 2, selCmd.pvlc, 1, 16], [selCmd.func === 1 ? 'CC #' : 'Number', 6, selCmd.pvlg, 0, 127], ['Value', 7, selCmd.pvlh, 0, 127]] as Array<[string, number, number, number, number]>).map(([label, idx, val, lo, hi]) => (
+                <label key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{label}
+                  <input type="number" min={lo} max={hi} defaultValue={val} key={idx + ':' + val} disabled={busy}
+                    onBlur={e => { const n = Math.max(lo, Math.min(hi, Math.round(Number(e.target.value)))); if (!Number.isNaN(n) && n !== val) void setCmd(selCmdId, idx, n); }}
+                    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                    style={{ width: 70, background: 'var(--forge-black)', border: '1px solid var(--forge-border)', borderRadius: 8, color: 'var(--forge-text)', padding: '4px 8px', outline: 'none' }} />
+                </label>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
