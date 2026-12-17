@@ -27,6 +27,7 @@ export type Kind =
 
 export function kindOf(tag: string | string[], raw: number, min?: number, max?: number): Kind {
   if (Array.isArray(tag)) return { kind: "enum", options: tag };
+  if (tag === "pan") return { kind: "slider", min: -100, max: 100, step: 1, scale: 200 };
   const c = CONTROLS[tag];
   if (!c) return { kind: "number", step: 0.1, scale: 1 };
   if (Array.isArray(c.format) && c.format.every(x => typeof x === "string")) return { kind: "enum", options: c.format as string[] };
@@ -50,11 +51,13 @@ function effScale(c: Control, raw: number): number {
 
 export function toDisplay(tag: string | string[], raw: number): number {
   if (Array.isArray(tag)) return raw;
+  if (tag === "pan") return raw * 200 - 100;
   const c = CONTROLS[tag];
   return c ? raw * effScale(c, raw) : raw;
 }
 export function fromDisplay(tag: string | string[], disp: number, rawHint: number): number {
   if (Array.isArray(tag)) return disp;
+  if (tag === "pan") return (disp + 100) / 200;
   const c = CONTROLS[tag];
   return c ? disp / effScale(c, rawHint) : disp;
 }
@@ -66,7 +69,7 @@ export function formatValue(tag: string | string[], raw: number | boolean | stri
   const c = CONTROLS[tag];
   if (!c) return Number.isInteger(raw) ? String(raw) : raw.toFixed(2);
   if (Array.isArray(c.format) && c.format.every(x => typeof x === "string")) return (c.format as string[])[Math.round(raw)] ?? String(raw);
-  const d = raw * effScale(c, raw);
+  const d = tag === "pan" ? raw * 200 - 100 : raw * effScale(c, raw);
   let f: Fmt | undefined;
   if (Array.isArray(c.format)) f = (c.format as Fmt[]).find(x => d >= (x.lowerBound ?? -Infinity) && d < (x.upperBound ?? Infinity));
   const text = f?.formatUnits ?? f?.format ?? c.formatUnits ?? (typeof c.format === "string" ? c.format : "%.2f");

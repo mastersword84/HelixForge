@@ -114,7 +114,7 @@ function Knob({ disp, min, max, step, accent, disabled, onChange }: {
   );
 }
 
-export function BlockInspector({ block, allModels, params, names, onParamChange, hideBrowser, pedals, onSnapToggle, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
+export function BlockInspector({ block, allModels, params, names, onParamChange, hideBrowser, sourceList, headerKind, headerIcon, topContent, pedals, onSnapToggle, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
   block: EditableBlock;
   allModels: CatalogEntry[];
   params: ParamValue[] | null;
@@ -123,6 +123,13 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   onParamChange?: (pid: number, value: number, ty?: string) => void;
   /** hide the model browser and the bypass button (input / output blocks) */
   hideBrowser?: boolean;
+  /** Stadium-style list of sources on the left (inputs / outputs) */
+  sourceList?: { kind: string; items: Array<{ id: string; name: string; icon: string; disabled?: boolean }>; activeId: string; onPick: (id: string) => void };
+  /** header title word and icon for blocks that aren't in the effects catalogue (Input, Output, ...) */
+  headerKind?: string;
+  headerIcon?: string;
+  /** extra rows shown above the parameters */
+  topContent?: React.ReactNode;
   /** expression pedal / toe switch assignments by param id */
   pedals?: Record<number, PedalInfo>;
   /** Snapshot Control: remember this parameter per snapshot */
@@ -191,7 +198,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
     if (uiDefs && !d) return [];
     return [{ pid: p.pid, name: d?.n ?? label(p.pid), tag: (d?.t ?? "generic_knob") as string | string[], value: p.value, min: d?.min, max: d?.max, ty: d?.ty }];
   }), [params, uiDefs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const accent = CATS.find(c => c.id === (curCat || cat))?.color ?? border;
+  const accent = headerKind ? '#c4c8d0' : (CATS.find(c => c.id === (curCat || cat))?.color ?? border);
   const icon = blockIcon(block.type, block.name, block.model, '');
 
   return (
@@ -202,8 +209,8 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
         background: `color-mix(in srgb, ${accent} 22%, var(--forge-black))`,
         borderBottom: `1px solid color-mix(in srgb, ${accent} 40%, transparent)`,
       }}>
-        {icon && <img src={`/helix-icons/${icon}`} alt="" width={30} height={30} style={{ borderRadius: 6 }} />}
-        <span style={{ fontSize: 17, fontWeight: 700, color: accent }}>{curCat || 'Block'}</span>
+        {headerIcon ? <img src={headerIcon} alt="" width={30} height={30} style={{ objectFit: 'contain' }} /> : icon && <img src={`/helix-icons/${icon}`} alt="" width={30} height={30} style={{ borderRadius: 6 }} />}
+        <span style={{ fontSize: 17, fontWeight: 700, color: accent }}>{headerKind ?? (curCat || 'Block')}</span>
         <span style={{ fontSize: 17, color: 'var(--forge-text)' }}>{block.name}</span>
         <button onClick={() => chooseView(view === 'knobs' ? 'sliders' : 'knobs')}
           title="Show parameters as sliders or knobs and switches." style={{
@@ -237,6 +244,29 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
           ))}
         </div>}
 
+        {/* Stadium-style source list (inputs / outputs) */}
+        {sourceList && <>
+          <div style={{ width: 170, borderRight: '1px solid var(--forge-border)', padding: '6px 0' }}>
+            <div style={{ padding: '9px 16px', fontSize: 14, fontWeight: 600, background: 'var(--forge-iron)', color: accent }}>{sourceList.kind}</div>
+          </div>
+          <div style={{ width: 300, overflowY: 'auto', borderRight: '1px solid var(--forge-border)', padding: '6px 0' }}>
+            <div style={{ padding: '4px 14px 8px', fontSize: 12, color: 'var(--forge-faint)' }}>{sourceList.kind}</div>
+            {sourceList.items.map(it => {
+              const active = it.id === sourceList.activeId;
+              return (
+                <button key={it.id} disabled={it.disabled} onClick={() => { if (!active) sourceList.onPick(it.id); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '8px 14px', border: 'none',
+                  cursor: it.disabled ? 'default' : 'pointer', fontSize: 14, fontWeight: 700, opacity: it.disabled ? 0.35 : 1,
+                  background: active ? 'color-mix(in srgb, var(--forge-iron) 100%, #fff 6%)' : 'transparent', color: 'var(--forge-text)',
+                }}>
+                  <img src={it.icon} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+                  {it.name}
+                </button>
+              );
+            })}
+          </div>
+        </>}
+
         {/* models */}
         {showBrowser && <div style={{ width: 300, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--forge-border)' }}>
           <div style={{ padding: 8 }}>
@@ -266,7 +296,8 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
         {/* parameters */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '14px 22px' }}>
          
-          {!params || params.length === 0 ? (
+          {topContent}
+          {!params || params.length === 0 ? (sourceList ? null :
             <div style={{ color: 'var(--forge-faint)', fontSize: 13, lineHeight: 1.6 }}>
               No parameter values were read for this block.
               

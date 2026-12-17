@@ -357,11 +357,13 @@ export interface SignalChainEditorProps {
   onSelectTerminal?: (flow: number, slot: number) => void;
   /** the Stadium block image for the DSP 1 input (guitar, mic, ...) */
   inputIcon?: string;
+  /** which end circle is open in the inspector (gets a white ring) */
+  selectedTerminal?: { flow: number; slot: number } | null;
 }
 
 export function SignalChainEditor({
   dsp1Map, dsp2Map, origDsp1Map, origDsp2Map,
-  modelDefs, onSwap, onDelete, onEditBlock, onSelectEmpty, onToggleBypass, selectedSlotId, onSelectTerminal, inputIcon,
+  modelDefs, onSwap, onDelete, onEditBlock, onSelectEmpty, onToggleBypass, selectedSlotId, onSelectTerminal, inputIcon, selectedTerminal,
 }: SignalChainEditorProps) {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [W, setW] = useState(1300);
@@ -461,7 +463,7 @@ export function SignalChainEditor({
     });
   }
 
-  function Terminal({ x, y, kind, onClick }: { x: number; y: number; kind: 'guitar' | 'down' | 'right' | 'plain-in'; onClick?: () => void }) {
+  function Terminal({ x, y, kind, onClick, selected }: { x: number; y: number; kind: 'guitar' | 'down' | 'right' | 'plain-in'; onClick?: () => void; selected?: boolean }) {
     const small = kind === 'plain-in';
     const r = (small ? BLK * 0.3 : T / 2);
     const sw = { fill: 'none', stroke: LINE_COLOR, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -470,6 +472,7 @@ export function SignalChainEditor({
         {kind === 'guitar' && inputIcon
           ? <image href={inputIcon} x={x - T / 2} y={y - T / 2} width={T} height={T} />
           : <circle cx={x} cy={y} r={r} fill="var(--forge-black)" stroke={LINE_COLOR} strokeWidth="2" />}
+        {selected && <circle cx={x} cy={y} r={(kind === 'guitar' && inputIcon ? T / 2 : r) + 3} fill="none" stroke="#fff" strokeWidth={3} />}
         {onClick && <circle cx={x} cy={y} r={r + 4} fill="transparent" onClick={onClick} style={{ pointerEvents: 'all', cursor: 'pointer' }}><title>Input / output settings</title></circle>}
         {kind === 'guitar' && !inputIcon && (
           <g transform={`translate(${x} ${y}) scale(${(T / 44) * 0.8}) rotate(45) translate(0 3.5)`} fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
@@ -518,8 +521,8 @@ export function SignalChainEditor({
              viewBox={`0 -20 ${W} ${H + 40}`}>
           <path d={`M ${leftC + r} ${yTop} H ${rightC - r}`} stroke={LINE_COLOR} strokeWidth="2" fill="none" />
           {branch && <path d={branch} stroke={LINE_COLOR} strokeWidth="2" fill="none" />}
-          <Terminal x={leftC} y={yTop} kind={leftKind} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 0) : undefined} />
-          <Terminal x={rightC} y={yTop} kind={rightKind} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 13) : undefined} />
+          <Terminal x={leftC} y={yTop} kind={leftKind} selected={selectedTerminal?.flow === (prefix === 'd1' ? 0 : 1) && selectedTerminal?.slot === 0} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 0) : undefined} />
+          <Terminal x={rightC} y={yTop} kind={rightKind} selected={selectedTerminal?.flow === (prefix === 'd1' ? 0 : 1) && selectedTerminal?.slot === 13} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 13) : undefined} />
         </svg>
         {renderCells(map, origMap, prefix, 0, yTop)}
         {hasBottom && renderCells(map, origMap, prefix, 14, yBot)}

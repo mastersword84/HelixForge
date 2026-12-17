@@ -2959,6 +2959,7 @@ export default function StadiumPage() {
                       onEditBlock={handleChainEditBlock}
                       onSelectEmpty={setSelectedSlotId}
                       inputIcon={ioBlockIcon((presetSignalChain.find(e => e.slotIdx === 0)?.block as { mdls?: Array<{ id__?: number }> } | undefined)?.mdls?.[0]?.id__)}
+                      selectedTerminal={selectedSlotId ? null : ioSel}
                       onSelectTerminal={(flow, slot) => { setSelectedSlotId(null); setIoSel({ flow, slot }); }}
                       onToggleBypass={toggleBlockBypass}
                       selectedSlotId={selectedSlotId}
