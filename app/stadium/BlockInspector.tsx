@@ -81,6 +81,9 @@ function catOfBlock(b: EditableBlock, all: CatalogEntry[]): string {
   return all.find(m => m.id === b.model)?.cat ?? '';
 }
 
+/** enum parameters that start above 0 (e.g. Pad runs 1..2) */
+const enumOff = (opts: number, min?: number, max?: number) => (min != null && max != null && min > 0 && max - min + 1 === opts ? min : 0);
+
 function Knob({ disp, min, max, step, accent, disabled, onChange }: {
   disp: number; min: number; max: number; step: number; accent: string; disabled: boolean;
   onChange: (d: number, final: boolean) => void;
@@ -111,13 +114,15 @@ function Knob({ disp, min, max, step, accent, disabled, onChange }: {
   );
 }
 
-export function BlockInspector({ block, allModels, params, names, onParamChange, pedals, onSnapToggle, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
+export function BlockInspector({ block, allModels, params, names, onParamChange, hideBrowser, pedals, onSnapToggle, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
   block: EditableBlock;
   allModels: CatalogEntry[];
   params: ParamValue[] | null;
   names?: Record<string, string>;
   /** when provided, sliders write to the device live */
   onParamChange?: (pid: number, value: number, ty?: string) => void;
+  /** hide the model browser and the bypass button (input / output blocks) */
+  hideBrowser?: boolean;
   /** expression pedal / toe switch assignments by param id */
   pedals?: Record<number, PedalInfo>;
   /** Snapshot Control: remember this parameter per snapshot */
@@ -136,7 +141,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   };
   const [cat, setCat] = useState<string>(curCat || 'Distortion');
   const [search, setSearch] = useState('');
-  const showBrowser = true;
+  const showBrowser = !hideBrowser;
   const [view, setView] = useState<'sliders' | 'knobs'>(() => (typeof window !== 'undefined' && localStorage.getItem('hf-param-view') === 'knobs' ? 'knobs' : 'sliders'));
   const chooseView = (v: 'sliders' | 'knobs') => { setView(v); try { localStorage.setItem('hf-param-view', v); } catch {} };
   // local value while dragging; ignored once the device reports a different value (e.g. pedal movement)
@@ -205,7 +210,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
           marginLeft: 'auto', height: 36, padding: '0 14px', borderRadius: 999, cursor: 'pointer', fontSize: 13, fontWeight: 600,
           background: 'transparent', color: 'var(--forge-text)', border: '1px solid var(--forge-border)',
         }}>{view === 'knobs' ? '◉ Knobs' : '☰ Sliders'}</button>
-        {block.model && <button
+        {block.model && !hideBrowser && <button
           onClick={onToggleBypass}
           title={block.bypassed ? 'Bypassed — click to enable' : 'Enabled — click to bypass'}
           style={{
@@ -284,22 +289,23 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                     const cur = live[pid] && live[pid].base === value ? live[pid].v : value;
                     const num = typeof cur === 'boolean' ? (cur ? 1 : 0) : Number(cur);
                     const k = kindOf(tag, num, min, max);
+                    const off = k.kind === 'enum' ? enumOff(k.options.length, min, max) : 0;
                     const disabled = !onParamChange;
                     return (
                       <div key={pid} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: 120 }}>
                         <span style={{ color: accent, fontWeight: 700, fontSize: 14, textAlign: 'center', minHeight: 20 }}>{formatValue(tag, num)}</span>
                         {k.kind === 'enum' && k.options.length === 2 ? (
-                          <button disabled={disabled} onClick={() => setParam(pid, Math.round(num) ? 0 : 1, true, ty)} title={k.options.join(' / ')} style={{
+                          <button disabled={disabled} onClick={() => setParam(pid, (Math.round(num) - off ? 0 : 1) + off, true, ty)} title={k.options.join(' / ')} style={{
                             width: 30, height: 56, margin: '10px 0', borderRadius: 6, cursor: disabled ? 'default' : 'pointer', padding: 3, display: 'flex',
-                            flexDirection: 'column', justifyContent: Math.round(num) ? 'flex-start' : 'flex-end',
+                            flexDirection: 'column', justifyContent: Math.round(num) - off ? 'flex-start' : 'flex-end',
                             background: 'var(--forge-black)', border: `2px solid ${accent}`,
-                          }}><span style={{ height: 22, borderRadius: 3, background: Math.round(num) ? accent : `color-mix(in srgb, ${accent} 30%, var(--forge-black))` }} /></button>
+                          }}><span style={{ height: 22, borderRadius: 3, background: Math.round(num) - off ? accent : `color-mix(in srgb, ${accent} 30%, var(--forge-black))` }} /></button>
                         ) : k.kind === 'enum' ? (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, justifyContent: 'center', minHeight: 76, alignContent: 'center' }}>
                             {k.options.map((o, i) => (
-                              <button key={i} disabled={disabled} onClick={() => setParam(pid, i, true, ty)} style={{
+                              <button key={i} disabled={disabled} onClick={() => setParam(pid, i + off, true, ty)} style={{
                                 padding: '3px 8px', fontSize: 12, fontWeight: 700, borderRadius: 6, border: 'none', cursor: disabled ? 'default' : 'pointer',
-                                background: Math.round(num) === i ? accent : 'var(--forge-iron)', color: Math.round(num) === i ? '#000' : 'var(--forge-muted)',
+                                background: Math.round(num) - off === i ? accent : 'var(--forge-iron)', color: Math.round(num) - off === i ? '#000' : 'var(--forge-muted)',
                               }}>{o}</button>
                             ))}
                           </div>
@@ -324,6 +330,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                 const cur = live[pid] && live[pid].base === value ? live[pid].v : value;
                 const num = typeof cur === "boolean" ? (cur ? 1 : 0) : Number(cur);
                 const k = kindOf(tag, num, min, max);
+                const off = k.kind === "enum" ? enumOff(k.options.length, min, max) : 0;
                 const disabled = !onParamChange;
                 const rowStyle = { padding: "8px 0" } as const;
                 if (k.kind === "enum") {
@@ -332,9 +339,9 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                       <span style={{ fontSize: 14 }}>{name}{snapBtn(pid, ty, num)}</span>
                       <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", borderRadius: 8, overflow: "hidden", border: "1px solid var(--forge-border)" }}>
                         {k.options.map((opt, i) => (
-                          <button key={i} disabled={disabled} onClick={() => setParam(pid, i, true, ty)} style={{
+                          <button key={i} disabled={disabled} onClick={() => setParam(pid, i + off, true, ty)} style={{
                             padding: "6px 14px", fontSize: 13, fontWeight: 700, cursor: disabled ? "default" : "pointer", border: "none",
-                            background: Math.round(num) === i ? accent : "var(--forge-iron)", color: Math.round(num) === i ? "#000" : "var(--forge-muted)",
+                            background: Math.round(num) - off === i ? accent : "var(--forge-iron)", color: Math.round(num) - off === i ? "#000" : "var(--forge-muted)",
                           }}>{opt}</button>
                         ))}
                       </span>
