@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LED, COLOR_OFF, COLOR_AUTO } from '@/lib/led-colors';
 
 /**
  * The Helix Stadium floor: two rows of six footswitches (the sixth of each row is a mode switch).
@@ -18,9 +19,7 @@ const POSITIONS: Pos[] = [
   ...[1, 2, 3, 4, 5].map(n => ({ key: `t${n}`, label: n, local: 24 + n, row: 0 as const, col: n - 1 })),
   ...[1, 2, 3, 4, 5].map(n => ({ key: `b${n}`, label: 6 + n, local: 30 + n, row: 1 as const, col: n - 1 })),
 ];
-// LED color numbers, as the Stadium app's color picker orders them: 1 = Off, 2..11 = colors, 12 = Auto (the block's category color).
-const LED: Record<number, string> = { 2: "#ff3b30", 3: "#ff6a1f", 4: "#ffa21f", 5: "#f0d020", 6: "#3dff4a", 7: "#18e8ff", 8: "#1a9cff", 9: "#a95cff", 10: "#ff4fa0", 11: "#ffffff" };
-const OFF = 1, AUTO = 12;
+const OFF = COLOR_OFF, AUTO = COLOR_AUTO;
 
 interface Ctrl { cid_: number; tid_: number; trig: number }
 interface Src { id__: number; locl: number; ctxt: number }

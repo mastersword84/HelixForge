@@ -10,6 +10,7 @@ import { BlockInspector, type ParamValue } from "./BlockInspector";
 import { SignalChainEditor, type EditableBlock, type EditMap } from "./SignalChainEditor";
 import { BlockPickerModal } from "./BlockPickerModal";
 import { FootswitchPanel } from "./FootswitchPanel";
+import { SnapshotEditor } from "./SnapshotEditor";
 
 // ── Helix color palette (matches companion app colour names) ─────────────────
 const HELIX_COLORS: Array<{ id: number; name: string; hex: string }> = [
@@ -958,6 +959,8 @@ export default function StadiumPage() {
   const [snapshotIdx, setSnapshotIdx] = useState<number | null>(null);
   const [statusFetching, setStatusFetching] = useState(false);
   // decoded preset
+  const [editingSnap, setEditingSnap] = useState(false);
+  const [savedMsg, setSavedMsg] = useState("");
   const [presetSnaps, setPresetSnaps] = useState<Array<{name: string; si__: number; colr: number}>>([]);
   const [presetSignalChain, setPresetSignalChain] = useState<Array<{slotIdx: number; block: unknown}>>([]);
   const [presetSignalChainB, setPresetSignalChainB] = useState<Array<{slotIdx: number; block: unknown}>>([]);
@@ -992,6 +995,7 @@ export default function StadiumPage() {
   const [importStatus, setImportStatus] = useState("");
   const esRef = useRef<EventSource | null>(null);
   const refreshBypassRef = useRef<() => void>(() => {});
+  const saveSeq = useRef(16000);
   const paramsRef = useRef<Map<string, ParamEntry>>(new Map());
   const capturingRef = useRef(false);
   const capturedRef = useRef<RawEvent[]>([]);
@@ -2409,7 +2413,28 @@ export default function StadiumPage() {
                 </button>
               );
             })}
+            <button onClick={() => setEditingSnap(v => !v)} title="Rename, recolor or copy the current snapshot" className="h-7 px-2 text-xs font-mono rounded"
+              style={{ background: "transparent", border: "1px solid var(--forge-iron)", color: editingSnap ? "var(--forge-ember)" : "rgba(255,255,255,0.5)" }}>✎</button>
           </div>
+          {deviceCid !== null && (
+            <button
+              onClick={async () => {
+                if (!confirm(`Save the current sound over "${devicePresetName || "CID " + deviceCid}" on the Helix? This replaces the saved preset.`)) return;
+                setSavedMsg("saving…");
+                try {
+                  const r = await fetch("/api/stadium/send", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ip, port: "2002", address: "/SavePresetWithCID", typeTags: "iiii", args: [saveSeq.current++, deviceCid, 0, 3], waitReply: true }),
+                  });
+                  const j = await r.json() as { reply?: { args?: number[] } };
+                  setSavedMsg(j.reply ? "saved ✓" : "sent");
+                } catch { setSavedMsg("save failed"); }
+                setTimeout(() => setSavedMsg(""), 3000);
+              }}
+              className="px-3 py-1 text-xs font-mono tracking-widest rounded"
+              style={{ background: "color-mix(in srgb, var(--forge-ember) 18%, transparent)", border: "1px solid color-mix(in srgb, var(--forge-ember) 50%, transparent)", color: "var(--forge-ember)" }}
+            >{savedMsg || "SAVE PRESET"}</button>
+          )}
           <button
             onClick={fetchDeviceStatus}
             disabled={statusFetching}
@@ -2422,6 +2447,11 @@ export default function StadiumPage() {
           >
             {statusFetching ? "…" : "REFRESH"}
           </button>
+          {editingSnap && snapshotIdx != null && (
+            <SnapshotEditor ip={ip} snaps={presetSnaps} index={snapshotIdx} onChanged={() => readEditBufferRef.current()}
+              onLocal={(i, patch) => setPresetSnaps(prev => prev.some(x => x.si__ === i) ? prev.map(x => x.si__ === i ? { ...x, ...patch } : x) : [...prev, { name: "", si__: i, colr: 1, ...patch }])}
+              onClose={() => setEditingSnap(false)} />
+          )}
         </div>
 
         {/* signal chain viewer — always visible when connected */}
