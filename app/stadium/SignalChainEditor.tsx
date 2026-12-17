@@ -473,7 +473,15 @@ export function SignalChainEditor({
           ? <image href={inputIcon} x={x - T / 2} y={y - T / 2} width={T} height={T} />
           : <circle cx={x} cy={y} r={r} fill="var(--forge-black)" stroke={LINE_COLOR} strokeWidth="2" />}
         {selected && <circle cx={x} cy={y} r={(kind === 'guitar' && inputIcon ? T / 2 : r) + 3} fill="none" stroke="#fff" strokeWidth={3} />}
-        {onClick && <circle cx={x} cy={y} r={r + 4} fill="transparent" onClick={onClick} style={{ pointerEvents: 'all', cursor: 'pointer' }}><title>Input / output settings</title></circle>}
+        {onClick && (
+          <g onClick={onClick} style={{ pointerEvents: 'all', cursor: 'pointer' }}>
+            <title>Input / output settings</title>
+            {/* generous hit area: the circle plus the arrow that belongs to it */}
+            <circle className="hf-term-hit" cx={x} cy={y} r={Math.max(r, T / 2) + 8} fill="transparent" />
+            {kind === 'plain-in' && <rect x={x - 16} y={y - r - 44} width={52} height={44} fill="transparent" />}
+            {kind === 'down' && <rect x={x - 16} y={y + r - 4} width={32} height={34} fill="transparent" />}
+          </g>
+        )}
         {kind === 'guitar' && !inputIcon && (
           <g transform={`translate(${x} ${y}) scale(${(T / 44) * 0.8}) rotate(45) translate(0 3.5)`} fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M 3.92 3.1 A 5 5 0 1 0 -3.92 3.1 A 7.5 7.5 0 1 0 3.92 3.1 Z" />

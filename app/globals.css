@@ -218,3 +218,6 @@ input.hf-slider{-webkit-appearance:none;appearance:none;width:100%;height:30px;b
 input.hf-slider::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:30px;border-radius:2px;background:var(--acc);border:none}
 input.hf-slider::-moz-range-thumb{width:5px;height:30px;border-radius:2px;background:var(--acc);border:none}
 input.hf-slider:disabled{opacity:.6}
+
+/* chain end circles: ring on hover so they read as clickable */
+.hf-term-hit:hover { stroke: rgba(255,255,255,0.6); stroke-width: 3px; }
