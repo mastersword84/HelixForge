@@ -28,7 +28,13 @@ const OUTPUTS: Array<[string, string, string]> = [
   ['P35_OutputUSB1_2', 'USB 1/2', 'USB'], ['P35_OutputUSB3_4', 'USB 3/4', 'USB'], ['P35_OutputUSB5_6', 'USB 5/6', 'USB'],
   ['P35_OutputSend1_2', 'Send 1/2', 'Send'], ['P35_OutputSend3_4', 'Send 3/4', 'Send'],
 ];
-const KNOWN = new Map([...INPUTS, ...OUTPUTS].map(([c, n, i]) => [c, { name: n, icon: i }]));
+const KNOWN = new Map([...INPUTS, ...OUTPUTS, ['P35_InputVariax', 'Variax', 'Variax'], ['P35_InputVariaxMags', 'Variax Mags', 'VariaxMags']].map(([c, n, i]) => [c, { name: n, icon: i }]));
+
+/** The Stadium app's round chain-block image for an input/output model (numeric id from the edit buffer). */
+export const ioBlockIcon = (numericId?: number) => {
+  const cat = numericId != null ? IDS[String(numericId)] : undefined;
+  return `/helix-icons/io/Block_IO_${(cat && KNOWN.get(cat)?.icon) || 'Guitar1'}.png`;
+};
 
 function pretty(cat: string): string {
   const k = KNOWN.get(cat);

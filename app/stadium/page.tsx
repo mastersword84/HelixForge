@@ -12,7 +12,7 @@ import { BlockPickerModal } from "./BlockPickerModal";
 import { FootswitchPanel } from "./FootswitchPanel";
 import { GlobalSettings } from "./GlobalSettings";
 import { TunerPanel } from "./TunerPanel";
-import { IoBlocksPanel } from "./IoBlocksPanel";
+import { IoBlocksPanel, ioBlockIcon } from "./IoBlocksPanel";
 import { SnapshotEditor } from "./SnapshotEditor";
 
 // ── Helix color palette (matches companion app colour names) ─────────────────
@@ -2958,6 +2958,7 @@ export default function StadiumPage() {
                       onDelete={handleChainDelete}
                       onEditBlock={handleChainEditBlock}
                       onSelectEmpty={setSelectedSlotId}
+                      inputIcon={ioBlockIcon((presetSignalChain.find(e => e.slotIdx === 0)?.block as { mdls?: Array<{ id__?: number }> } | undefined)?.mdls?.[0]?.id__)}
                       onSelectTerminal={(flow, slot) => { setSelectedSlotId(null); setIoSel({ flow, slot }); }}
                       onToggleBypass={toggleBlockBypass}
                       selectedSlotId={selectedSlotId}
