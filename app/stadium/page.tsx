@@ -10,6 +10,7 @@ import { BlockInspector, type ParamValue, type PedalInfo, type PedalSource } fro
 import { SignalChainEditor, type EditableBlock, type EditMap } from "./SignalChainEditor";
 import { BlockPickerModal } from "./BlockPickerModal";
 import { FootswitchPanel } from "./FootswitchPanel";
+import { GlobalSettings } from "./GlobalSettings";
 import { SnapshotEditor } from "./SnapshotEditor";
 
 // ── Helix color palette (matches companion app colour names) ─────────────────
@@ -3010,6 +3011,7 @@ export default function StadiumPage() {
                   ])}
                 />
               )}
+              <GlobalSettings ip={ip} />
             </div>
           );
         })()}
