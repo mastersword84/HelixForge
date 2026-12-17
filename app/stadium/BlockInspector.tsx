@@ -8,7 +8,65 @@ import { modelParams, kindOf, formatValue, toDisplay, fromDisplay } from '@/lib/
 export interface CatalogEntry {
   id: string; name: string; cat: string; abbr: string; border: string; bg: string; img: string | null;
 }
-export interface ParamValue { pid: number; value: number | boolean | string }
+export interface ParamValue { pid: number; value: number | boolean | string; cid?: number }
+export type PedalSource = 'exp1' | 'exp2' | 'toe';
+/** A pedal / toe-switch controller attached to a parameter. min/max are 0..1 of the parameter's range. */
+export interface PedalInfo { cid: number; src: PedalSource | 'other'; behv: number; min: number; max: number }
+const SRC_LABEL: Record<string, string> = { exp1: 'EXP 1', exp2: 'EXP 2', toe: 'TOE', other: 'PEDAL' };
+
+function PedalEditor({ name, accent, info, tag, rmin, rmax, onAssign, onBounds, onBehavior, onClose }: {
+  name: string; accent: string; info?: PedalInfo; tag: string | string[]; rmin?: number; rmax?: number;
+  onAssign: (src: PedalSource | null, behv: number, bounds?: [number, number]) => void;
+  onBounds: (cid: number, min: number, max: number) => void;
+  onBehavior: (cid: number, behv: number) => void;
+  onClose: () => void;
+}) {
+  const [lo, setLo] = useState(Math.round((info?.min ?? 0) * 100));
+  const [hi, setHi] = useState(Math.round((info?.max ?? 1) * 100));
+  const at = (pct: number) => (rmin != null && rmax != null ? formatValue(tag, rmin + (rmax - rmin) * (pct / 100)) : pct + '%');
+  const pill = (on: boolean) => ({
+    padding: '6px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', border: 'none',
+    background: on ? accent : 'var(--forge-iron)', color: on ? '#000' : 'var(--forge-muted)',
+  }) as const;
+  const group = { display: 'inline-flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--forge-border)' } as const;
+  const sliderStyle = (v: number) => ({ ['--pct' as string]: v + '%', ['--from' as string]: '0%', ['--acc' as string]: accent, cursor: 'pointer' });
+  const bounds: [number, number] = [lo / 100, hi / 100];
+  return (
+    <div style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 10, border: `1px solid color-mix(in srgb, ${accent} 50%, transparent)`, background: 'var(--forge-iron)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>Pedal control: <span style={{ color: accent }}>{name}</span></span>
+        <span style={group}>
+          <button onClick={() => onAssign(null, 0)} style={pill(!info)}>None</button>
+          {(['exp1', 'exp2', 'toe'] as PedalSource[]).map(s => (
+            <button key={s} onClick={() => { if (info?.src !== s) onAssign(s, 0, info ? bounds : undefined); }} style={pill(info?.src === s)}>{SRC_LABEL[s]}</button>
+          ))}
+        </span>
+        {info?.src === 'toe' && (
+          <span style={group}>
+            <button onClick={() => onBehavior(info.cid, 0)} style={pill(info.behv === 0)}>Latching</button>
+            <button onClick={() => onBehavior(info.cid, 1)} style={pill(info.behv === 1)}>Momentary</button>
+          </span>
+        )}
+        <button onClick={onClose} title="Close" style={{ marginLeft: 'auto', width: 28, height: 28, borderRadius: '50%', cursor: 'pointer', fontSize: 12, background: 'transparent', border: '1px solid var(--forge-border)', color: 'var(--forge-muted)' }}>✕</button>
+      </div>
+      {info && info.src !== 'other' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28, marginTop: 12 }}>
+          {([['Min (heel / off)', lo, setLo, 0], ['Max (toe / on)', hi, setHi, 1]] as const).map(([lab, v, set, which]) => (
+            <div key={lab}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
+                <span>{lab}</span><span style={{ color: accent, fontWeight: 700 }}>{at(v)}</span>
+              </div>
+              <input type="range" min={0} max={100} step={1} value={v} className="hf-slider" style={sliderStyle(v)}
+                onChange={e => set(Number(e.target.value))}
+                onPointerUp={e => { const n = Number((e.target as HTMLInputElement).value); onBounds(info.cid, (which === 0 ? n : lo) / 100, (which === 1 ? n : hi) / 100); }} />
+            </div>
+          ))}
+        </div>
+      )}
+      {info?.src === 'other' && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--forge-faint)' }}>Assigned to another controller source. Choose None to clear it.</div>}
+    </div>
+  );
+}
 
 const CATS: Array<{ id: string; color: string }> = [
   { id: 'Amp', color: '#f04848' }, { id: 'Preamp', color: '#f04848' }, { id: 'Cab', color: '#e8559a' },
@@ -53,13 +111,18 @@ function Knob({ disp, min, max, step, accent, disabled, onChange }: {
   );
 }
 
-export function BlockInspector({ block, allModels, params, names, onParamChange, onReplace, onToggleBypass, onClose }: {
+export function BlockInspector({ block, allModels, params, names, onParamChange, pedals, onPedalAssign, onPedalBounds, onPedalBehavior, onReplace, onToggleBypass, onClose }: {
   block: EditableBlock;
   allModels: CatalogEntry[];
   params: ParamValue[] | null;
   names?: Record<string, string>;
   /** when provided, sliders write to the device live */
   onParamChange?: (pid: number, value: number, ty?: string) => void;
+  /** expression pedal / toe switch assignments by param id */
+  pedals?: Record<number, PedalInfo>;
+  onPedalAssign?: (pid: number, src: PedalSource | null, behv: number, bounds?: [number, number]) => void;
+  onPedalBounds?: (cid: number, min: number, max: number) => void;
+  onPedalBehavior?: (cid: number, behv: number) => void;
   onReplace: (model: string, name: string, type: string) => void;
   onToggleBypass: () => void;
   onClose: () => void;
@@ -76,6 +139,17 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
   const chooseView = (v: 'sliders' | 'knobs') => { setView(v); try { localStorage.setItem('hf-param-view', v); } catch {} };
   const [live, setLive] = useState<Record<number, number | boolean>>({});
   const lastSent = useRef(0);
+  const [pedalOpen, setPedalOpen] = useState<number | null>(null);
+  const pedalBtn = (pid: number) => {
+    if (!onPedalAssign) return null;
+    const pi = pedals?.[pid];
+    return (
+      <button onClick={() => setPedalOpen(pedalOpen === pid ? null : pid)} title="Assign an expression pedal or the toe switch to this parameter" style={{
+        marginLeft: 8, padding: '1px 8px', borderRadius: 999, fontSize: 10, fontWeight: 800, letterSpacing: 0.5, cursor: 'pointer',
+        border: `1px solid ${pi ? accent : 'var(--forge-border)'}`, background: pi ? accent : 'transparent', color: pi ? '#000' : 'var(--forge-faint)',
+      }}>{pi ? SRC_LABEL[pi.src] : 'EXP'}</button>
+    );
+  };
 
   const models = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -182,6 +256,13 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
               <div style={{ fontSize: 11, color: 'var(--forge-faint)', marginBottom: 12, lineHeight: 1.5 }}>
                 Values are read from the Helix. Changes are sent to it live.
               </div>
+              {pedalOpen != null && onPedalAssign && onPedalBounds && onPedalBehavior && (() => {
+                const r = rows.find(x => x.pid === pedalOpen);
+                if (!r) return null;
+                const pi = pedals?.[pedalOpen];
+                return <PedalEditor key={pedalOpen + ':' + (pi ? `${pi.cid}:${pi.src}:${pi.min}:${pi.max}` : 'none')} name={r.name} accent={accent} info={pi} tag={r.tag} rmin={r.min} rmax={r.max}
+                  onAssign={(src, behv, b) => onPedalAssign(pedalOpen, src, behv, b)} onBounds={onPedalBounds} onBehavior={onPedalBehavior} onClose={() => setPedalOpen(null)} />;
+              })()}
               {view === 'knobs' ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '22px 8px', justifyItems: 'center', paddingTop: 8 }}>
                   {rows.map(({ pid, name, tag, value, min, max, ty }) => {
@@ -215,7 +296,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                             onBlur={e => { const n = Number(e.target.value); if (!Number.isNaN(n)) setParam(pid, fromDisplay(tag, n, num), true, ty); }}
                             style={{ width: 80, margin: '22px 0', padding: '5px 8px', borderRadius: 8, fontSize: 13, outline: 'none', background: 'var(--forge-iron)', border: '1px solid var(--forge-border)', color: 'var(--forge-text)' }} />
                         )}
-                        <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'center' }}>{name}</span>
+                        <span style={{ fontSize: 14, fontWeight: 600, textAlign: 'center' }}>{name}{k.kind !== 'enum' && pedalBtn(pid)}</span>
                       </div>
                     );
                   })}
@@ -249,7 +330,7 @@ export function BlockInspector({ block, allModels, params, names, onParamChange,
                 return (
                   <div key={pid} style={rowStyle}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
-                      <span>{name}</span>
+                      <span>{name}{pedalBtn(pid)}</span>
                       <span style={{ color: accent, fontWeight: 700 }}>{shown}</span>
                     </div>
                     {k.kind === "slider" ? (

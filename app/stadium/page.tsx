@@ -6,7 +6,7 @@ import modelDefsRaw from "@/lib/helix-model-defs.json";
 import allModelsRaw from "@/lib/helix-all-models.json";
 import paramNames from "@/lib/param-names.json";
 import numericIdMap from "@/lib/helix-numeric-id-map.json";
-import { BlockInspector, type ParamValue } from "./BlockInspector";
+import { BlockInspector, type ParamValue, type PedalInfo, type PedalSource } from "./BlockInspector";
 import { SignalChainEditor, type EditableBlock, type EditMap } from "./SignalChainEditor";
 import { BlockPickerModal } from "./BlockPickerModal";
 import { FootswitchPanel } from "./FootswitchPanel";
@@ -1350,11 +1350,26 @@ export default function StadiumPage() {
     return { flow: selectedBlock.dsp - 1, slot: entry.slotIdx, parm };
   })();
 
+  // Controllers (expression pedal / toe switch assignments) read from the edit buffer.
+  const [ctrlData, setCtrlData] = useState<{ ctrl: Array<Record<string, unknown>>; srcs: Array<Record<string, unknown>> }>({ ctrl: [], srcs: [] });
+
   const selectedParams: ParamValue[] | null = selectedLive
     ? selectedLive.parm
         .filter(p => typeof p["pid_"] === "number" && (p["pid_"] as number) < 100)
-        .map(p => ({ pid: p["pid_"] as number, value: p["valu"] as number | boolean | string }))
+        .map(p => ({ pid: p["pid_"] as number, value: p["valu"] as number | boolean | string, cid: Number(p["cid_"] ?? 0) }))
     : null;
+
+  // pid -> pedal assignment for the selected block
+  const pedals: Record<number, PedalInfo> = {};
+  for (const p of selectedParams ?? []) {
+    if (!p.cid) continue;
+    const c = ctrlData.ctrl.find(x => x["cid_"] === p.cid && x["type"] === 3);
+    if (!c) continue;
+    const src = ctrlData.srcs.find(x => x["id__"] === c["trig"]);
+    const locl = Number(src?.["locl"]), ctxt = Number(src?.["ctxt"]);
+    const kind: PedalInfo["src"] = locl === 42 && ctxt === 0 ? "exp1" : locl === 42 && ctxt === 1 ? "exp2" : locl === 37 && ctxt === 0 ? "toe" : "other";
+    pedals[p.pid] = { cid: p.cid, src: kind, behv: Number(c["behv"] ?? 0), min: Number(c["min_"] ?? 0), max: Number(c["max_"] ?? 1) };
+  }
 
   const paramSeq = useRef(1000);
   const sendParam = useCallback((pid: number, value: number, ty?: string) => {
@@ -1364,6 +1379,42 @@ export default function StadiumPage() {
       body: JSON.stringify({ ip, port: "2002", address: "/ParamValueSet", typeTags: ty === "b" ? (value ? "iiiiiTi" : "iiiiiFi") : ty === "i" ? "iiiiiii" : "iiiiifi", args: [paramSeq.current++, selectedLive.flow, selectedLive.slot, 0, pid, ty === "i" ? Math.round(value) : value, -1] }),
     }).catch(() => {});
   }, [ip, selectedLive?.flow, selectedLive?.slot]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pedalSeq = useRef(20000);
+  const sendCtl = useCallback(async (address: string, typeTags: string, args: number[]) => {
+    const r = await fetch("/api/stadium/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ip, port: "2002", address, typeTags, args: [pedalSeq.current++, ...args], waitReply: true }),
+    });
+    return (await r.json()) as { ok?: boolean; reply?: { args?: number[] } };
+  }, [ip]);
+  /** Assign (or clear, with src null) a pedal / toe switch on a parameter of the selected block. */
+  const pedalAssign = async (pid: number, src: PedalSource | null, behv: number, bounds?: [number, number]) => {
+    if (!selectedLive) return;
+    const old = pedals[pid];
+    try {
+      if (old) { await sendCtl("/removeControllerSource", "ii", [old.cid]); await sendCtl("/removeController", "ii", [old.cid]); }
+      if (src) {
+        const a = await sendCtl("/attachParamController", "iiiii", [selectedLive.flow, selectedLive.slot, 0, pid]);
+        const cid = a.reply?.args?.[1];
+        if (cid) {
+          const [locl, ctxt] = src === "exp1" ? [42, 0] : src === "exp2" ? [42, 1] : [37, 0];
+          await sendCtl("/ControllerSourceSet", "iiiii", [cid, 1, locl, ctxt]);
+          await sendCtl("/CidBehaviorSet", "iii", [cid, src === "toe" ? behv : 2]);
+          if (bounds && (bounds[0] !== 0 || bounds[1] !== 1)) await sendCtl("/ControllerBoundsSet", "iiff", [cid, bounds[0], bounds[1]]);
+        }
+      }
+    } catch { /* the refreshed state shows the outcome */ }
+    setTimeout(() => readEditBufferRef.current(), 500);
+  };
+  const pedalBounds = useCallback(async (cid: number, min: number, max: number) => {
+    try { await sendCtl("/ControllerBoundsSet", "iiff", [cid, min, max]); } catch { /* ignore */ }
+    setTimeout(() => readEditBufferRef.current(), 400);
+  }, [sendCtl]);
+  const pedalBehavior = useCallback(async (cid: number, behv: number) => {
+    try { await sendCtl("/CidBehaviorSet", "iii", [cid, behv]); } catch { /* ignore */ }
+    setTimeout(() => readEditBufferRef.current(), 400);
+  }, [sendCtl]);
 
   // catalog id -> device numeric model id
   const catalogToNumeric = useRef<Map<string, number> | null>(null);
@@ -1653,6 +1704,10 @@ export default function StadiumPage() {
       if (!j.ok) return;
       if (j.rawBlob) setEditBlobB64(j.rawBlob);
       const d = j.data as Record<string, unknown>;
+      try {
+        const en = (d?.['cg__'] as Record<string,unknown>)?.['entt'] as Record<string,unknown>;
+        setCtrlData({ ctrl: (en?.['ctrl'] as Array<Record<string, unknown>>) ?? [], srcs: (en?.['srcs'] as Array<Record<string, unknown>>) ?? [] });
+      } catch { /* optional */ }
       // Snapshots
       try {
         const entt = (d?.['cg__'] as Record<string,unknown>)?.['entt'] as Record<string,unknown>;
@@ -2901,6 +2956,10 @@ export default function StadiumPage() {
                   key={selectedSlotId + ':' + selectedBlock.model}
                   block={selectedBlock}
                   onParamChange={selectedParams ? sendParam : undefined}
+                  pedals={pedals}
+                  onPedalAssign={pedalAssign}
+                  onPedalBounds={pedalBounds}
+                  onPedalBehavior={pedalBehavior}
                   allModels={ALL_MODELS}
                   params={selectedParams}
                   names={(paramNames as Record<string, Record<string, string>>)[selectedBlock.model]}
