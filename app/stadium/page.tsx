@@ -11,6 +11,7 @@ import { SignalChainEditor, type EditableBlock, type EditMap } from "./SignalCha
 import { BlockPickerModal } from "./BlockPickerModal";
 import { FootswitchPanel } from "./FootswitchPanel";
 import { GlobalSettings } from "./GlobalSettings";
+import { TunerPanel } from "./TunerPanel";
 import { SnapshotEditor } from "./SnapshotEditor";
 
 // ── Helix color palette (matches companion app colour names) ─────────────────
@@ -3011,6 +3012,7 @@ export default function StadiumPage() {
                   ])}
                 />
               )}
+              <TunerPanel ip={ip} hz={params.get("10:796")?.vals?.[0]} />
               <GlobalSettings ip={ip} />
             </div>
           );
