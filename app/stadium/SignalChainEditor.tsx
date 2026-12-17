@@ -353,11 +353,13 @@ export interface SignalChainEditorProps {
   onSelectEmpty?: (slotId: string) => void;
   onToggleBypass?: (slotId: string) => void;
   selectedSlotId?: string | null;
+  /** click on the guitar / output terminals at the ends of a chain: flow 0|1, slot 0 (input) or 13 (output) */
+  onSelectTerminal?: (flow: number, slot: number) => void;
 }
 
 export function SignalChainEditor({
   dsp1Map, dsp2Map, origDsp1Map, origDsp2Map,
-  modelDefs, onSwap, onDelete, onEditBlock, onSelectEmpty, onToggleBypass, selectedSlotId,
+  modelDefs, onSwap, onDelete, onEditBlock, onSelectEmpty, onToggleBypass, selectedSlotId, onSelectTerminal,
 }: SignalChainEditorProps) {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [W, setW] = useState(1300);
@@ -457,18 +459,20 @@ export function SignalChainEditor({
     });
   }
 
-  function Terminal({ x, y, kind }: { x: number; y: number; kind: 'guitar' | 'down' | 'right' | 'plain-in' }) {
+  function Terminal({ x, y, kind, onClick }: { x: number; y: number; kind: 'guitar' | 'down' | 'right' | 'plain-in'; onClick?: () => void }) {
     const small = kind === 'plain-in';
     const r = (small ? BLK * 0.3 : T / 2);
     const sw = { fill: 'none', stroke: LINE_COLOR, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
     return (
       <g>
         <circle cx={x} cy={y} r={r} fill="var(--forge-black)" stroke={LINE_COLOR} strokeWidth="2" />
+        {onClick && <circle cx={x} cy={y} r={r + 4} fill="transparent" onClick={onClick} style={{ pointerEvents: 'all', cursor: 'pointer' }}><title>Input / output settings</title></circle>}
         {kind === 'guitar' && (
-          <g transform={`translate(${x} ${y}) scale(${T / 44})`} {...sw} stroke="rgba(255,255,255,0.8)" strokeWidth={2.2}>
-            <path d="M-9 3 C-14 1 -14 -6 -8 -7 C-5 -8 -4 -5 -1 -4 C2 -3 5 -4 7 -2 C9 1 6 4 3 5 C0 7 -2 11 -8 11 C-14 11 -13 6 -9 3 Z" />
-            <path d="M2 -3 L12 -13 M10 -15 L14 -11" />
-            <circle cx="-6" cy="3" r="1.3" fill="rgba(255,255,255,0.8)" stroke="none" />
+          <g transform={`translate(${x} ${y}) scale(${(T / 44) * 0.8}) rotate(45) translate(0 3.5)`} fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M 3.92 3.1 A 5 5 0 1 0 -3.92 3.1 A 7.5 7.5 0 1 0 3.92 3.1 Z" />
+            <path d="M 0 -5 V -19" />
+            <path d="M -2.2 -19 H 2.2 V -25 H -2.2 Z" />
+            <path d="M -4 8 H 4 M -4 12 H 4" strokeWidth={1.8} />
           </g>
         )}
         {kind === 'right' && <path d={`M ${x - r * 0.45} ${y} H ${x + r * 0.5} M ${x + r * 0.1} ${y - r * 0.38} L ${x + r * 0.5} ${y} L ${x + r * 0.1} ${y + r * 0.38}`} {...sw} stroke="rgba(255,255,255,0.7)" />}
@@ -510,8 +514,8 @@ export function SignalChainEditor({
              viewBox={`0 -20 ${W} ${H + 40}`}>
           <path d={`M ${leftC + r} ${yTop} H ${rightC - r}`} stroke={LINE_COLOR} strokeWidth="2" fill="none" />
           {branch && <path d={branch} stroke={LINE_COLOR} strokeWidth="2" fill="none" />}
-          <Terminal x={leftC} y={yTop} kind={leftKind} />
-          <Terminal x={rightC} y={yTop} kind={rightKind} />
+          <Terminal x={leftC} y={yTop} kind={leftKind} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 0) : undefined} />
+          <Terminal x={rightC} y={yTop} kind={rightKind} onClick={onSelectTerminal ? () => onSelectTerminal(prefix === 'd1' ? 0 : 1, 13) : undefined} />
         </svg>
         {renderCells(map, origMap, prefix, 0, yTop)}
         {hasBottom && renderCells(map, origMap, prefix, 14, yBot)}

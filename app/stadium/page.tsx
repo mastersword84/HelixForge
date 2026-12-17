@@ -998,6 +998,7 @@ export default function StadiumPage() {
   const [importStatus, setImportStatus] = useState("");
   const esRef = useRef<EventSource | null>(null);
   // Live parameter values pushed by the device (pedal / controller movement), keyed flow:slot:pid.
+  const [ioSel, setIoSel] = useState<{ flow: number; slot: number } | null>(null);
   const [liveVals, setLiveVals] = useState<Record<string, number | boolean>>({});
   const refreshBypassRef = useRef<() => void>(() => {});
   const saveSeq = useRef(16000);
@@ -2957,6 +2958,7 @@ export default function StadiumPage() {
                       onDelete={handleChainDelete}
                       onEditBlock={handleChainEditBlock}
                       onSelectEmpty={setSelectedSlotId}
+                      onSelectTerminal={(flow, slot) => { setSelectedSlotId(null); setIoSel({ flow, slot }); }}
                       onToggleBypass={toggleBlockBypass}
                       selectedSlotId={selectedSlotId}
                     />
@@ -3002,6 +3004,8 @@ export default function StadiumPage() {
                   onClose={() => setSelectedSlotId(null)}
                 />
               )}
+              <IoBlocksPanel ip={ip} chainA={presetSignalChain} chainB={presetSignalChainB} liveVals={liveVals} onChanged={() => readEditBufferRef.current()}
+                sel={selectedSlotId ? null : ioSel} setSel={setIoSel} />
               {dsp1EditMap && (
                 <FootswitchPanel
                   ip={ip}
@@ -3013,7 +3017,6 @@ export default function StadiumPage() {
                   ])}
                 />
               )}
-              <IoBlocksPanel ip={ip} chainA={presetSignalChain} chainB={presetSignalChainB} liveVals={liveVals} onChanged={() => readEditBufferRef.current()} />
               <TunerPanel ip={ip} hz={params.get("10:796")?.vals?.[0]} />
               <GlobalSettings ip={ip} />
             </div>

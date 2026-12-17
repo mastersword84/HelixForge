@@ -23,11 +23,12 @@ function pretty(cat: string): string {
 
 interface Item { flow: number; slot: number; cat: string; kind: 'input' | 'output' | 'split' | 'join'; parm: Array<Record<string, unknown>> }
 
-export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged }: {
+export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged, sel, setSel }: {
   ip: string; chainA: Pair[]; chainB: Pair[]; liveVals: Record<string, number | boolean>; onChanged: () => void;
+  sel: { flow: number; slot: number } | null; setSel: (s: { flow: number; slot: number } | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<{ flow: number; slot: number } | null>(null);
+  const [openState, setOpen] = useState(false);
+  const open = openState || sel !== null;
   const [seq, setSeq] = useState(40000);
 
   const items: Item[] = [];
@@ -81,7 +82,7 @@ export function IoBlocksPanel({ ip, chainA, chainB, liveVals, onChanged }: {
 
   return (
     <div style={{ borderTop: '1px solid var(--forge-border)', background: 'var(--forge-black)' }}>
-      <button onClick={() => setOpen(o => !o)} style={{
+      <button onClick={() => { if (open) { setOpen(false); setSel(null); } else setOpen(true); }} style={{
         width: '100%', textAlign: 'left', padding: '12px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer',
         background: 'transparent', border: 'none', color: 'var(--forge-text)',
       }}>{open ? '▾' : '▸'} Inputs and outputs <span style={{ fontWeight: 500, color: 'var(--forge-faint)', fontSize: 12 }}>input source, trim, gate, output level and pan</span></button>
